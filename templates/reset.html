@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reset Admin Key | SmartBill Pro</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.min.css') }}">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-image: radial-gradient(circle at 2px 2px, #e5e7eb 1px, transparent 0);
+            background-size: 40px 40px;
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+        }
+        
+        /* Spacing for security dots */
+        input[type="password"] {
+            letter-spacing: 0.5em;
+        }
+
+        .fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-sm glass-card p-10 rounded-[40px] shadow-2xl border-4 border-white relative overflow-hidden fade-in transition-all duration-500 hover:shadow-red-100">
+        
+        <div class="w-16 h-16 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-inner">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+            </svg>
+        </div>
+
+        <div class="text-center mb-6">
+            <h1 class="text-2xl font-black tracking-tighter uppercase text-gray-800">Key Recovery</h1>
+            <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">Authorized Personnel Only</p>
+        </div>
+
+        <div class="bg-red-50/50 p-4 rounded-2xl border border-dashed border-red-200 mb-8 text-center">
+            <p class="text-[9px] font-black text-red-400 uppercase mb-1 tracking-widest">Provide this ID to developer</p>
+            <p class="text-lg font-mono font-black text-red-600 tracking-widest">SB-{{ challenge_id }}</p>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="mb-6 p-3 bg-red-100 text-red-600 text-[11px] font-black uppercase tracking-wider rounded-xl text-center border border-red-200 animate-pulse">
+                ⚠️ {{ message }}
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <form action="/reset_password" method="POST" class="space-y-5">
+            
+            <div class="space-y-1">
+                <label class="text-[9px] font-black text-red-500 uppercase ml-4 tracking-widest">Master Recovery PIN</label>
+                <div class="relative">
+                    <input type="password" name="pin" placeholder="••••" required autofocus
+                           class="w-full p-4 bg-red-50 border-none rounded-3xl outline-none focus:ring-4 focus:ring-red-100 font-black text-center text-2xl text-red-600 placeholder-red-200 transition-all">
+                </div>
+            </div>
+
+            <div class="space-y-1">
+                <label class="text-[9px] font-black text-gray-400 uppercase ml-4 tracking-widest">New Security Password</label>
+                <div class="relative">
+                    <input type="password" name="new_pass" placeholder="••••" required
+                           class="w-full p-4 bg-gray-50 border-none rounded-3xl outline-none focus:ring-4 focus:ring-indigo-100 font-bold text-center text-2xl text-gray-700 transition-all">
+                </div>
+            </div>
+
+            <button type="submit" class="w-full bg-gray-900 text-white py-5 rounded-[24px] font-black text-xs uppercase tracking-[2px] shadow-xl hover:bg-red-600 transition-all duration-300 active:scale-95 flex items-center justify-center gap-2 group">
+                <span>Authorize Reset</span>
+                <svg class="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                </svg>
+            </button>
+
+        </form>
+
+        <div class="mt-8 pt-6 border-t border-gray-100 text-center">
+            <a href="/login" class="text-[10px] font-black text-gray-300 uppercase tracking-widest hover:text-indigo-600 transition-colors">
+                Cancel and return to login
+            </a>
+        </div>
+
+    </div>
+
+    <div class="fixed bottom-6 text-center w-full no-print">
+        <p class="text-[9px] font-bold text-gray-400 uppercase tracking-[3px]">System Security: Hardware DNA Monitoring Enabled</p>
+    </div>
+
+</body>
+</html>

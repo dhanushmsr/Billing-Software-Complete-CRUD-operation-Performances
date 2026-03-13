@@ -1,0 +1,352 @@
+{% extends "layout.html" %}
+
+{% block title %}Billing Desk | {{ company.name if company else 'SmartBill' }} Pro{% endblock %}
+
+{% block head %}
+<style>
+    :root { --print-width: 104mm; }
+    #printableBillContainer { max-height: 45vh; overflow-y: auto; padding-right: 5px; }
+
+    .btn-visible {
+        opacity: 1 !important;
+        visibility: visible !important;
+        display: block !important;
+    }
+
+    /* Styles for the Live Search Results */
+    #prodSearchResults {
+        z-index: 1000;
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    }
+    .search-item.highlighted {
+        background-color: #4f46e5 !important;
+        color: white !important;
+    }
+    .search-item.highlighted .price-tag {
+        color: white !important;
+    }
+
+    @media print { 
+        @page { size: 104mm auto; margin: 0; }
+        .no-print { display: none !important; } 
+        body { background: white !important; padding: 0 !important; margin: 0 !important; width: 104mm !important; color: black !important; font-weight: 800 !important; }
+        .print-area { width: 104mm !important; padding: 2mm !important; margin: 0 !important; font-size: 11px !important; line-height: 1.0 !important; box-shadow: none !important; border: none !important; }
+        .header-logo { width: 35px !important; height: 35px !important; object-fit: contain !important; }
+        .receipt-header { display: flex !important; align-items: center !important; border-bottom: 1px dashed black !important; padding-bottom: 4px !important; margin-bottom: 8px !important; }
+        .header-text { flex-grow: 1 !important; text-align: center !important; padding-right: 35px !important; }
+        .receipt-table { width: 100% !important; border-collapse: collapse !important; }
+        .receipt-table th, .receipt-table td { border-bottom: 0.5px solid black !important; padding: 2px 0 !important; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="rawProductData" style="display:none;">
+    [
+    {% for p in products %}
+    {
+        "id": "{{ p.id }}",
+        "en": "{{ p.name_en|safe }}",
+        "ta": "{{ p.name_ta|safe }}",
+        "price": {{ p.price or 0 }},
+        "gst": {{ p.gst or 0 }}
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+    ]
+</div>
+
+<div class="flex h-[calc(100vh-64px)] p-4 gap-6 fade-in">
+    
+    <div class="w-7/12 bg-white p-6 rounded-[2.5rem] shadow-xl no-print flex flex-col overflow-hidden border border-slate-100">
+        
+        <div class="relative mb-6">
+            <div class="flex gap-2">
+                <div class="relative flex-grow">
+                    <input type="text" id="billSearchInput" 
+                           onkeypress="if(event.key === 'Enter') searchBills()"
+                           placeholder="Search Bill ID, Name, or Phone..." 
+                           autocomplete="off"
+                           class="w-full p-3 pl-10 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-orange-400 font-bold text-sm">
+                    <span class="absolute left-3 top-3 opacity-40">🔍</span>
+                </div>
+                <button onclick="searchBills()" class="btn-visible bg-orange-500 text-white px-6 rounded-2xl font-bold hover:bg-orange-600 transition shadow-lg uppercase text-xs">
+                    Find Bill
+                </button>
+            </div>
+            <div id="billSearchResults" class="hidden absolute w-full bg-white mt-2 rounded-2xl shadow-2xl border z-[100] max-h-60 overflow-y-auto p-2"></div>
+        </div>
+
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-2xl font-black text-indigo-600 tracking-tighter uppercase">Billing Desk</h2>
+            <button onclick="toggleLang()" id="langBtn" class="btn-visible bg-indigo-600 text-white px-6 py-2 rounded-xl font-bold text-xs uppercase shadow-lg shadow-indigo-100">
+                Language: English
+            </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 mb-6">
+            <input type="text" id="buyerName" oninput="updatePreview()" placeholder="Customer Name" class="p-3 bg-slate-50 border border-slate-100 rounded-xl outline-none font-bold focus:ring-2 focus:ring-indigo-400 uppercase">
+            <input type="text" id="buyerPhone" oninput="updatePreview()" placeholder="Phone Number" class="p-3 bg-slate-50 border border-slate-100 rounded-xl outline-none font-bold focus:ring-2 focus:ring-indigo-400">
+        </div>
+        
+        <div class="relative mb-6">
+            <input type="text" id="prodSearchInput" 
+                   oninput="filterProductsLive()" 
+                   onkeydown="handleSearchKeys(event)"
+                   placeholder="🔍 [F9] Type first letter (e.g. 'f' for Fruit)..."
+                   autocomplete="off"
+                   class="w-full p-4 bg-indigo-50 border-none rounded-2xl font-bold text-indigo-700 outline-none shadow-inner focus:ring-2 focus:ring-indigo-400">
+            <div id="prodSearchResults" class="hidden absolute w-full bg-white mt-2 rounded-2xl shadow-2xl border border-indigo-100 z-[1000] max-h-64 overflow-y-auto p-2"></div>
+        </div>
+
+        <div class="flex-grow overflow-y-auto">
+            <table class="w-full text-left">
+                <thead class="sticky top-0 bg-white border-b text-[10px] text-slate-400 uppercase font-black">
+                    <tr><th class="p-3">Item</th><th class="p-3 text-center">Price</th><th class="p-3 text-center">Qty</th><th class="p-3 text-right">Action</th></tr>
+                </thead>
+                <tbody id="cartItems" class="divide-y divide-slate-50"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="w-5/12 bg-white p-6 rounded-[2.5rem] shadow-2xl border-2 border-indigo-50 flex flex-col print-area h-fit sticky top-4 overflow-hidden">
+        
+        <div class="flex justify-between items-start mb-2">
+            <div class="bg-slate-900 text-white px-3 py-1 rounded-lg text-[10px] font-black tracking-widest">
+                ID: <span id="displayBillId">#NEW</span>
+            </div>
+            <div class="text-[9px] font-bold text-slate-500 text-right leading-tight" id="liveDate"></div>
+        </div>
+        
+        <div class="receipt-header">
+            {% if company and company.logo and company.logo != 'default.png' %}
+                <img src="{{ url_for('static', filename='uploads/' + company.logo) }}" class="header-logo">
+            {% endif %}
+            <div class="header-text">
+                <h1 class="text-lg font-black uppercase leading-none text-center">{{ company.name }}</h1>
+                <p class="text-[8px] font-bold text-slate-500 uppercase leading-tight mt-1 text-center">{{ company.address }}</p>
+            </div>
+        </div>
+
+        <div id="previewBuyer" class="flex justify-between items-center mb-2 text-[10px] font-black uppercase border-b pb-1">
+            <div class="flex-1 truncate mr-2"><span id="labelName" class="text-slate-400">Customer:</span> <span id="resName">Walking Customer</span></div>
+            <div class="whitespace-nowrap"><span id="labelPhone" class="text-slate-400">Ph:</span> <span id="resPhone">N/A</span></div>
+        </div>
+
+        <div id="printableBillContainer">
+            <table class="receipt-table w-full text-[11px]">
+                <thead><tr class="text-left uppercase text-[9px] font-black border-b-2 border-black"><th class="py-1">Description</th><th class="py-1 text-right">Rate</th><th class="py-1 text-right">Total</th></tr></thead>
+                <tbody id="previewBody"></tbody>
+            </table>
+        </div>
+
+        <div class="mt-2 border-t border-black pt-1 space-y-0 text-[10px] font-black">
+            <div class="flex justify-between"><span>Subtotal</span><span>₹<span id="subtotal">0.00</span></span></div>
+            <div class="flex justify-between"><span>GST Tax</span><span>₹<span id="taxTotal">0.00</span></span></div>
+            <div class="flex justify-between text-red-600"><span>Discount</span><span>-₹<span id="discountAmount">0.00</span></span></div>
+            <div class="flex justify-between text-xl font-black text-slate-900 pt-1 mt-1 border-t-2 border-black"><span>TOTAL</span><span>₹<span id="grandTotal">0.00</span></span></div>
+        </div>
+
+        <div class="mt-4 no-print">
+            <div class="mb-4 p-2 bg-slate-50 rounded-xl border border-slate-100">
+                <input type="number" id="cashDiscount" oninput="updatePreview()" placeholder="Apply Discount ₹" class="w-full p-2 bg-white rounded-lg outline-none font-black text-indigo-600 border border-slate-200 text-center">
+            </div>
+            <button onclick="finalizeAndPrint()" class="btn-visible w-full bg-indigo-600 hover:bg-indigo-700 text-white py-5 rounded-2xl font-black transition-all text-lg shadow-xl uppercase tracking-widest flex items-center justify-center gap-3">
+                Confirm & Print Bill
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentLang = 'en', cart = [], selectedSearchIndex = -1;
+
+    const productDataString = document.getElementById('rawProductData').textContent;
+    const allProducts = JSON.parse(productDataString);
+
+    document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); finalizeAndPrint(); }
+        if (e.key === 'F9') { e.preventDefault(); document.getElementById('prodSearchInput').focus(); }
+    });
+
+    function filterProductsLive() {
+        const input = document.getElementById('prodSearchInput');
+        const results = document.getElementById('prodSearchResults');
+        const query = input.value.toLowerCase().trim();
+        selectedSearchIndex = -1;
+
+        if (query.length === 0) {
+            results.classList.add('hidden');
+            return;
+        }
+
+        const filtered = allProducts.filter(p => 
+            p.en.toLowerCase().startsWith(query) || 
+            p.ta.toLowerCase().startsWith(query)
+        );
+
+        if (filtered.length > 0) {
+            results.innerHTML = filtered.map((p, index) => `
+                <div onclick="selectProductFromList('${p.id}')" 
+                     class="search-item p-3 hover:bg-indigo-50 cursor-pointer rounded-xl transition-all flex justify-between items-center group"
+                     data-id="${p.id}">
+                    <div>
+                        <span class="font-black text-sm uppercase">${p.en}</span>
+                        <span class="text-[10px] opacity-60 block">${p.ta}</span>
+                    </div>
+                    <span class="font-black text-indigo-600 price-tag">₹${p.price.toFixed(2)}</span>
+                </div>
+            `).join('');
+            results.classList.remove('hidden');
+        } else {
+            results.innerHTML = `<div class="p-4 text-center text-xs font-bold text-slate-400">NO PRODUCTS START WITH "${query.toUpperCase()}"</div>`;
+            results.classList.remove('hidden');
+        }
+    }
+
+    function handleSearchKeys(e) {
+        const items = document.querySelectorAll('.search-item');
+        if (!items.length) return;
+
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            selectedSearchIndex = (selectedSearchIndex + 1) % items.length;
+            updateHighlight(items);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            selectedSearchIndex = (selectedSearchIndex - 1 + items.length) % items.length;
+            updateHighlight(items);
+        } else if (e.key === 'Enter' && selectedSearchIndex > -1) {
+            e.preventDefault();
+            items[selectedSearchIndex].click();
+        }
+    }
+
+    function updateHighlight(items) {
+        items.forEach(i => i.classList.remove('highlighted'));
+        if (selectedSearchIndex > -1) {
+            items[selectedSearchIndex].classList.add('highlighted');
+            items[selectedSearchIndex].scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    function selectProductFromList(id) {
+        const product = allProducts.find(p => p.id == id);
+        if (product) {
+            const existing = cart.find(i => i.id === product.id);
+            if (existing) {
+                existing.qty += 1;
+            } else {
+                cart.push({ ...product, qty: 1 });
+            }
+            document.getElementById('prodSearchInput').value = "";
+            document.getElementById('prodSearchResults').classList.add('hidden');
+            updatePreview();
+        }
+    }
+
+    function updatePreview() {
+        const body = document.getElementById('previewBody'), cartList = document.getElementById('cartItems');
+        body.innerHTML = ""; cartList.innerHTML = "";
+        let sub = 0, tax = 0;
+        
+        const labels = {
+            en: { walk: "Walking Customer", custLabel: "Customer:", phLabel: "Ph:" },
+            ta: { walk: "நேரடி வாடிக்கையாளர்", custLabel: "வாடிக்கையாளர்:", phLabel: "தொலைபேசி:" }
+        };
+        const l = labels[currentLang];
+
+        document.getElementById('labelName').innerText = l.custLabel;
+        document.getElementById('labelPhone').innerText = l.phLabel;
+        document.getElementById('resName').innerText = document.getElementById('buyerName').value || l.walk;
+        document.getElementById('resPhone').innerText = document.getElementById('buyerPhone').value || "N/A";
+
+        cart.forEach((item, index) => {
+            const displayName = currentLang === 'en' ? item.en : item.ta;
+            const lineSub = item.price * item.qty, lineTax = (lineSub * (item.gst || 0)) / 100;
+            sub += lineSub; tax += lineTax;
+            body.innerHTML += `<tr><td class="py-1 font-bold">${displayName} x${item.qty}</td><td class="text-right py-1">₹${item.price.toFixed(2)}</td><td class="text-right py-1">₹${(lineSub + lineTax).toFixed(2)}</td></tr>`;
+            cartList.innerHTML += `<tr class="border-b hover:bg-slate-50 transition"><td class="p-3 font-bold uppercase text-xs text-slate-700">${displayName}</td><td class="p-3 text-center font-bold">₹${item.price}</td><td class="p-3 text-center"><input type="number" value="${item.qty}" min="1" onchange="updateQty(${index}, this.value)" class="w-12 text-center border-2 border-slate-100 rounded-lg font-black text-indigo-600 focus:border-indigo-400 outline-none"></td><td class="p-3 text-right"><button onclick="cart.splice(${index},1);updatePreview()" class="text-red-400 font-bold hover:text-red-600 transition">✕</button></td></tr>`;
+        });
+        
+        const disc = parseFloat(document.getElementById('cashDiscount').value) || 0;
+        document.getElementById('subtotal').innerText = sub.toFixed(2);
+        document.getElementById('taxTotal').innerText = tax.toFixed(2);
+        document.getElementById('discountAmount').innerText = disc.toFixed(2);
+        document.getElementById('grandTotal').innerText = (sub + tax - disc).toFixed(2);
+        document.getElementById('liveDate').innerText = new Date().toLocaleString();
+    }
+
+    function updateQty(idx, val) {
+        let q = parseInt(val) || 1;
+        cart[idx].qty = q;
+        updatePreview();
+    }
+
+    async function searchBills() {
+        const q = document.getElementById('billSearchInput').value.trim();
+        const res = document.getElementById('billSearchResults');
+        if(!q) return;
+        res.innerHTML = `<div class="p-4 text-center text-xs font-black text-slate-400">Searching Ledger...</div>`;
+        res.classList.remove('hidden');
+        try {
+            const resp = await fetch(`/search_bill?q=${encodeURIComponent(q)}`);
+            const data = await resp.json();
+            if(data.length === 0) { res.innerHTML = `<div class="p-4 text-center text-xs font-black text-red-400">No Matching Bills Found</div>`; } 
+            else {
+                res.innerHTML = data.map(s => `
+                    <div onclick="loadPastBillForEdit(${s.id})" class="p-3 hover:bg-orange-50 border-b cursor-pointer flex justify-between group transition">
+                        <div><p class="font-black text-xs uppercase group-hover:text-orange-600">#${s.id} - ${s.name}</p><p class="text-[9px] text-slate-400">${s.date}</p></div>
+                        <div class="text-right"><p class="font-black text-indigo-600">₹${s.total.toFixed(2)}</p></div>
+                    </div>`).join('');
+            }
+        } catch(e) { res.innerHTML = `<div class="p-4 text-center text-red-500 font-bold uppercase text-[10px]">Search Failed</div>`; }
+    }
+
+    async function loadPastBillForEdit(id) {
+        if(!confirm(`Load Bill #${id}? Current cart will be cleared.`)) return;
+        try {
+            const resp = await fetch(`/search_bill?q=${id}`);
+            const data = await resp.json();
+            const bill = data.find(b => b.id == id);
+            if(bill) {
+                document.getElementById('buyerName').value = bill.name || "";
+                document.getElementById('buyerPhone').value = bill.phone || "";
+                document.getElementById('cashDiscount').value = bill.discount || 0;
+                document.getElementById('displayBillId').innerText = "#" + bill.id;
+                cart = bill.items.map(item => ({ id: item.id.toString(), en: item.name, ta: item.name, price: parseFloat(item.price), gst: parseFloat(item.gst_pc || 0), qty: parseInt(item.qty) }));
+                updatePreview();
+                document.getElementById('billSearchResults').classList.add('hidden');
+            }
+        } catch(e) { alert("❌ Error loading bill."); }
+    }
+
+    async function finalizeAndPrint() {
+        if (cart.length === 0) { alert("❌ Cart empty"); return; }
+        const billIdText = document.getElementById('displayBillId').innerText.replace('#', '');
+        const billData = { bill_id: billIdText === "NEW" ? null : billIdText, name: document.getElementById('buyerName').value, phone: document.getElementById('buyerPhone').value, total: parseFloat(document.getElementById('grandTotal').innerText), discount_given: parseFloat(document.getElementById('cashDiscount').value) || 0, items: cart.map(i => ({ id: i.id, qty: i.qty, price: i.price })) };
+        try {
+            const resp = await fetch('/record_sale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(billData) });
+            if (resp.ok) { 
+                const result = await resp.json();
+                document.getElementById('displayBillId').innerText = "#" + result.bill_id;
+                setTimeout(() => { window.print(); location.reload(); }, 500); 
+            }
+        } catch (e) { alert("❌ Failed to save."); }
+    }
+
+    function toggleLang() {
+        currentLang = (currentLang === 'en' ? 'ta' : 'en');
+        document.getElementById('langBtn').innerText = currentLang === 'en' ? "Language: English" : "மொழி: தமிழ்";
+        updatePreview();
+    }
+
+    window.onload = () => { updatePreview(); document.getElementById('prodSearchInput').focus(); };
+
+    document.addEventListener('click', (e) => {
+        if(!document.getElementById('billSearchResults').contains(e.target) && e.target.id !== 'billSearchInput') document.getElementById('billSearchResults').classList.add('hidden');
+        if(!document.getElementById('prodSearchResults').contains(e.target) && e.target.id !== 'prodSearchInput') document.getElementById('prodSearchResults').classList.add('hidden');
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,392 @@
+{% extends "layout.html" %}
+
+{% block title %}Admin Control Center | SmartBill Pro{% endblock %}
+
+{% block head %}
+<script src="{{ url_for('static', filename='js/xlsx.full.min.js') }}"></script>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+    
+    .receipt-font { font-family: 'Courier New', Courier, monospace; }
+    
+    /* Global visibility helper for buttons */
+    .btn-fix {
+        opacity: 1 !important;
+        visibility: visible !important;
+        display: block !important;
+    }
+
+    /* Print styling - forces only the reprint area to be visible */
+    @media print { 
+        @page { size: 104mm auto; margin: 0; }
+        .no-print { display: none !important; } 
+        body * { visibility: hidden !important; }
+        #reprintArea, #reprintArea * { 
+            visibility: visible !important; 
+            color: black !important;
+        }
+        #reprintArea { 
+            position: absolute !important; 
+            left: 0 !important; 
+            top: 0 !important; 
+            width: 104mm !important; 
+            padding: 5mm !important;
+            display: block !important;
+            background: white !important;
+        }
+        .receipt-table { width: 100% !important; border-collapse: collapse !important; }
+        .receipt-table td { border-bottom: 0.5px solid black !important; padding: 4px 0 !important; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto p-6 mt-4 fade-in">
+    
+    <div class="mb-8 no-print">
+        <div class="flex flex-col md:flex-row justify-between items-end mb-6 gap-4">
+            <div>
+                <div class="flex items-center gap-4">
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tighter uppercase leading-none">Admin Control Center</h1>
+                    <button onclick="confirmShutdown()" class="bg-red-50 text-red-600 p-2 px-4 rounded-xl text-[10px] font-black uppercase border border-red-100 hover:bg-red-600 hover:text-white transition-all shadow-sm">
+                        Shutdown System ⏻
+                    </button>
+                </div>
+                <div class="flex items-center gap-2 mt-2">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">Financial Reporting</p>
+                    <span class="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full text-[10px] font-black uppercase border border-indigo-100">Showing: {{ display_date }}</span>
+                </div>
+            </div>
+            <form class="flex gap-3 bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                <input type="date" name="single_date" onchange="this.form.submit()" class="text-xs p-2 bg-slate-50 rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-indigo-400 font-bold">
+                <button type="submit" class="bg-indigo-600 text-white px-6 py-2 rounded-xl text-xs font-bold shadow-lg shadow-indigo-100">Filter</button>
+            </form>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100"><p class="text-slate-400 text-[10px] font-black uppercase tracking-widest">Gross Revenue</p><h3 class="text-3xl font-black text-slate-800">₹{{ "{:,.2f}".format(stats.total_revenue) }}</h3></div>
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100"><p class="text-orange-500 text-[10px] font-black uppercase tracking-widest">GST Collected</p><h3 class="text-3xl font-black text-orange-600">₹{{ "{:,.2f}".format(stats.tax_collected) }}</h3></div>
+            <div class="bg-indigo-600 p-6 rounded-3xl shadow-xl text-white"><p class="text-indigo-200 text-[10px] font-black uppercase tracking-widest">Net Income</p><h3 class="text-3xl font-black">₹{{ "{:,.2f}".format(stats.net_income) }}</h3></div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 no-print mb-12">
+        
+        <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+            <div class="flex justify-between items-center mb-4 border-b pb-2">
+                <h3 class="text-lg font-bold uppercase tracking-tighter">Quick Add Product</h3>
+                <a href="{{ url_for('inventory') }}" class="text-[10px] font-black text-indigo-600 uppercase hover:underline">Full Inventory →</a>
+            </div>
+            
+            <form id="productForm" action="/admin_post" method="POST" onsubmit="return validateProductForm(event)" class="space-y-4" autocomplete="off">
+                <input type="hidden" name="add_product" value="1">
+                <div class="space-y-1">
+                    <label class="text-[9px] font-black text-slate-400 uppercase ml-1">Name (EN)</label>
+                    <input type="text" name="name_en" id="val_en" placeholder="English Name" required class="w-full p-3 bg-slate-50 border border-slate-100 rounded-xl outline-none font-bold">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[9px] font-black text-slate-400 uppercase ml-1">பெயர் (TA)</label>
+                    <input type="text" name="name_ta" id="val_ta" placeholder="தமிழ் பெயர்" required class="w-full p-3 bg-slate-50 border border-slate-100 rounded-xl outline-none font-bold">
+                </div>
+                <div class="flex gap-3">
+                    <div class="w-1/3 space-y-1">
+                        <label class="text-[9px] font-black text-slate-400 uppercase ml-1">Price</label>
+                        <input type="number" step="0.01" name="price" id="val_price" placeholder="0.00" required class="w-full p-3 bg-slate-50 border rounded-xl font-bold">
+                    </div>
+                    <div class="w-1/3 space-y-1">
+                        <label class="text-[9px] font-black text-slate-400 uppercase ml-1">GST %</label>
+                        <input type="number" name="gst" id="val_gst" placeholder="18" value="18" required class="w-full p-3 bg-slate-50 border rounded-xl font-bold">
+                    </div>
+                    <div class="w-1/3 space-y-1">
+                        <label class="text-[9px] font-black text-slate-400 uppercase ml-1">Stock</label>
+                        <input type="number" name="stock" id="val_stock" placeholder="Qty" required class="w-full p-3 bg-slate-50 border rounded-xl font-bold">
+                    </div>
+                </div>
+                
+                <button type="submit" class="btn-fix w-full py-4 mt-2 rounded-2xl font-black uppercase text-xs shadow-xl transition-all active:scale-95 text-white" style="background-color: #0f172a !important;">
+                    Save Product [Ctrl+S]
+                </button>
+            </form>
+        </div>
+
+        <div class="bg-indigo-50 p-6 rounded-3xl border border-indigo-100 flex flex-col justify-center text-center">
+            <div class="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm text-indigo-600">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            </div>
+            <h3 class="text-lg font-black text-indigo-900 uppercase">Bulk Excel Import</h3>
+            <p class="text-[10px] text-indigo-400 font-bold mb-6 uppercase tracking-widest leading-tight">Columns: Name_EN, Name_TA,<br>Price, GST, Stock</p>
+            <input type="file" id="bulkExcelInput" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleBulkImport(this)">
+            
+            <button onclick="document.getElementById('bulkExcelInput').click()" class="btn-fix w-full bg-indigo-600 text-white py-5 rounded-2xl font-black uppercase text-xs shadow-xl hover:bg-indigo-700 transition-all">
+                Select & Upload Excel
+            </button>
+        </div>
+
+        <div id="lowStockCard" class="hidden bg-red-50 p-8 rounded-3xl border border-red-100 flex flex-col justify-center items-center text-center">
+            <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mb-4 animate-bounce font-black text-xl">!</div>
+            <h3 class="text-xl font-black text-red-900 uppercase tracking-widest"><span id="lowStockCount">0</span> Items Low</h3>
+            <a href="{{ url_for('inventory') }}" class="mt-2 text-[10px] font-black text-red-600 underline uppercase">Refill Stock</a>
+        </div>
+    </div>
+
+    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 no-print">
+        <div class="flex justify-between items-center mb-6">
+            <h3 class="text-lg font-bold uppercase tracking-tighter text-slate-800">Sales Ledger</h3>
+            <input type="text" id="salesSearchInput" onkeyup="filterSales()" placeholder="Search Bill ID or Customer..." autocomplete="off" class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-[10px] outline-none w-80 font-bold focus:ring-2 focus:ring-indigo-400">
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs" id="salesTable">
+                <thead class="text-[10px] text-slate-400 uppercase font-black border-b"><tr><th class="pb-3">Bill ID</th><th class="pb-3">Customer Info</th><th class="pb-3 text-right">Paid</th><th class="pb-3 text-center">Actions</th></tr></thead>
+                <tbody class="divide-y divide-slate-50">
+                    {% for sale in sales %}
+                    <tr class="hover:bg-slate-50 transition sale-row">
+                        <td class="py-4 font-black text-indigo-600 sale-id">#{{ sale.id }}</td>
+                        <td class="py-4">
+                            <div class="font-bold text-slate-800 uppercase sale-cust-name">{{ sale.customer_name or 'Walking Customer' }}</div>
+                            <div class="text-[9px] text-slate-400 font-black sale-cust-phone">{{ sale.customer_phone or 'N/A' }}</div>
+                        </td>
+                        <td class="py-4 text-right font-black text-slate-700">₹{{ "{:,.2f}".format(sale.total_amount) }}</td>
+                        <td class="py-4 text-center space-x-2">
+                            <button data-id="{{ sale.id }}" data-items='{{ sale.items_json | safe }}' data-name="{{ sale.customer_name }}" data-discount="{{ sale.discount_amount }}" onclick="openExchangeModal(this)" class="bg-indigo-600 text-white p-2 px-4 rounded-lg font-black uppercase text-[9px] shadow-sm hover:bg-indigo-700">Exchange</button>
+                            <button data-items='{{ sale.items_json | safe }}' data-total='{{ sale.total_amount }}' data-discount='{{ sale.discount_amount }}' data-date='{{ sale.timestamp.strftime("%d-%m-%Y | %I:%M %p") }}' data-name="{{ sale.customer_name }}" data-phone="{{ sale.customer_phone }}" data-id="{{ sale.id }}" onclick="showReprint(this)" class="bg-slate-900 text-white p-2 px-4 rounded-lg font-black uppercase text-[9px] shadow-sm hover:bg-black">Reprint</button>
+                            <a href="/delete_sale/{{ sale.id }}" onclick="return confirm('Permanently remove this bill and restore stock?')" class="bg-red-500 text-white p-2 px-4 rounded-lg font-black uppercase text-[9px] hover:bg-red-700 transition">Delete</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="exchangeModal" class="hidden fixed inset-0 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center z-[100] p-4 no-print">
+    <div class="bg-white p-8 rounded-[3rem] shadow-2xl w-full max-w-4xl flex flex-col max-h-[85vh]">
+        <div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-black uppercase tracking-tighter">Modify Bill #<span id="ex_id_display"></span></h2><button onclick="closeExModal()" class="text-slate-400 font-black hover:text-black">CLOSE ✕</button></div>
+        <div class="grid grid-cols-2 gap-8 overflow-hidden">
+            <div class="flex flex-col"><h3 class="text-[10px] font-black text-red-500 uppercase mb-4 tracking-widest bg-red-50 p-2 rounded-lg text-center">Returned Items (+)</h3><div id="return_list" class="space-y-2 overflow-y-auto pr-2"></div></div>
+            <div class="flex flex-col">
+                <h3 class="text-[10px] font-black text-green-600 uppercase mb-4 tracking-widest bg-green-50 p-2 rounded-lg text-center">Replacement Items (-)</h3>
+                <select id="ex_prod_select" onchange="addExItem()" class="w-full p-3 bg-slate-100 border-none rounded-xl font-bold text-sm mb-4 outline-none">
+                    <option value="">+ Add Replacement Item</option>
+                    {% for p in products %}<option value="{{ p.id }}" data-en="{{ p.name_en }}" data-price="{{ p.price }}" data-gst="{{ p.gst }}">{{ p.name_en }} (₹{{ p.price }})</option>{% endfor %}
+                </select>
+                <div id="addition_list" class="space-y-2 overflow-y-auto pr-2"></div>
+            </div>
+        </div>
+        <div class="mt-8 border-t-4 border-double pt-6 flex justify-between items-center">
+            <div><p class="text-[10px] font-black text-slate-400 uppercase">Calculation (Incl. GST)</p><div id="ex_balance" class="text-3xl font-black text-indigo-600">Balance: ₹0.00</div></div>
+            <button onclick="processExchangeFinal()" class="btn-fix bg-indigo-600 text-white px-12 py-5 rounded-2xl font-black uppercase shadow-2xl hover:bg-indigo-700">Update & Print</button>
+        </div>
+    </div>
+</div>
+
+<div id="reprintArea" class="hidden print-area receipt-font bg-white text-black" style="width: 104mm;">
+    <div class="flex justify-between items-start mb-2 px-1">
+        <div style="background-color: black; color: white; padding: 2px 4px; border-radius: 4px; font-size: 10px; font-weight: 900;">ID: <span id="pr_id"></span></div>
+        <div style="font-size: 9px; font-weight: 900;" id="pr_date"></div>
+    </div>
+    
+    <div style="display: flex; align-items: center; border-bottom: 1px dashed black; padding-bottom: 8px; margin-bottom: 8px;">
+        {% if company.logo %}<img src="{{ url_for('static', filename='uploads/' + company.logo) }}" class="header-logo mr-2" style="width: 40px; height: 40px; object-fit: contain;">{% endif %}
+        <div style="flex: 1; text-align: center;">
+            <h1 style="font-size: 14px; font-weight: 900; margin: 0; text-transform: uppercase;">{{ company.name }}</h1>
+            <p style="font-size: 8px; font-weight: 700; margin: 0; text-transform: uppercase;">{{ company.address }}</p>
+        </div>
+    </div>
+    
+    <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 10px; font-weight: 900; text-transform: uppercase; border-bottom: 1px solid black; padding-bottom: 4px;">
+        <div>CUST: <span id="pr_cust"></span></div>
+        <div>PH: <span id="pr_ph"></span></div>
+    </div>
+    
+    <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+        <thead>
+            <tr style="text-align: left; text-transform: uppercase; font-size: 9px; font-weight: 900; border-bottom: 1px solid black;">
+                <th style="padding: 4px 0;">Item Description</th>
+                <th style="text-align: right; padding: 4px 0;">Total</th>
+            </tr>
+        </thead>
+        <tbody id="pr_body"></tbody>
+    </table>
+    
+    <div style="margin-top: 8px; border-top: 1px solid black; padding-top: 4px; font-weight: 700; font-size: 10px;">
+        <div style="display: flex; justify-content: space-between;"><span>Subtotal</span><span id="pr_sub"></span></div>
+        <div style="display: flex; justify-content: space-between;"><span>Discount</span><span id="pr_disc"></span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 900; margin-top: 4px; border-top: 2px solid black; padding-top: 4px;">
+            <span>TOTAL</span><span id="grandTotal"></span>
+        </div>
+    </div>
+    <div style="text-align: center; margin-top: 15px; font-size: 8px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px;">*** REPRINT / OFFICE COPY ***</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let exData = { id: null, returns: [], additions: [], orig: [], buyer: {} };
+
+    async function confirmShutdown() {
+        if (confirm("⚠️ Are you sure you want to SHUTDOWN the system?")) {
+            try {
+                const resp = await fetch('/shutdown_system', { method: 'POST' });
+                const data = await resp.json();
+                if (data.success) {
+                    document.body.innerHTML = `<div class="flex items-center justify-center h-screen bg-slate-900 text-white font-sans text-center"><div><h1 class="text-4xl font-black mb-4 uppercase tracking-tighter">System Closed</h1><p class="text-slate-400">The SmartBill server has been safely stopped.</p></div></div>`;
+                }
+            } catch (e) { alert("System is shutting down..."); }
+        }
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.ctrlKey && (e.key === 's' || e.key === 'S')) { e.preventDefault(); document.getElementById('productForm').requestSubmit(); }
+    });
+
+    function validateProductForm(event) {
+        const en = document.getElementById('val_en').value.trim();
+        const pr = document.getElementById('val_price').value;
+        const gst = document.getElementById('val_gst').value;
+        const stock = document.getElementById('val_stock').value;
+        if (!en || !pr || !gst || !stock) { alert("❌ All fields are required!"); event.preventDefault(); return false; }
+        return true;
+    }
+
+    function filterSales() {
+        let q = document.getElementById("salesSearchInput").value.toLowerCase();
+        document.querySelectorAll(".sale-row").forEach(row => {
+            const id = row.querySelector('.sale-id').innerText.toLowerCase();
+            const name = row.querySelector('.sale-cust-name').innerText.toLowerCase();
+            row.style.display = (id.includes(q) || name.includes(q)) ? "" : "none";
+        });
+    }
+
+    function openExchangeModal(btn) {
+        exData.id = btn.dataset.id;
+        exData.orig = JSON.parse(btn.getAttribute('data-items'));
+        exData.buyer = { name: btn.dataset.name, phone: btn.dataset.phone, discount: btn.dataset.discount };
+        exData.returns = []; exData.additions = [];
+        document.getElementById('ex_id_display').innerText = exData.id;
+        document.getElementById('return_list').innerHTML = exData.orig.map((item, idx) => `
+            <div class="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div class="text-xs font-bold">${item.name} <span class="block text-[9px] text-slate-400">Sold: ${item.qty}</span></div>
+                <input type="number" min="0" max="${item.qty}" placeholder="0" oninput="updateExReturn(${idx}, this.value)" class="w-16 p-1 border-2 border-red-200 rounded text-center font-black text-red-600 outline-none">
+            </div>`).join('');
+        renderExAdditions();
+        document.getElementById('exchangeModal').classList.remove('hidden');
+    }
+
+    function updateExReturn(idx, val) {
+        let q = parseInt(val) || 0;
+        const item = exData.orig[idx];
+        let found = exData.returns.find(r => r.id === item.id);
+        if(found) found.qty = q; else exData.returns.push({...item, qty: q});
+        calculateExBalance();
+    }
+
+    function addExItem() {
+        const s = document.getElementById('ex_prod_select'), opt = s.options[s.selectedIndex];
+        if(!opt.value) return;
+        const existing = exData.additions.find(i => i.id === opt.value);
+        if(existing) { existing.qty += 1; } 
+        else { exData.additions.push({ id: opt.value, name: opt.getAttribute('data-en'), price: parseFloat(opt.getAttribute('data-price')), gst: parseFloat(opt.getAttribute('data-gst') || 0), qty: 1 }); }
+        s.selectedIndex = 0; renderExAdditions();
+    }
+
+    function calculateExBalance() {
+        let credit = 0; 
+        exData.returns.forEach(r => {
+            let total = r.price * r.qty;
+            credit += total + (total * (r.gst || 0) / 100);
+        });
+        let cost = 0; 
+        exData.additions.forEach(a => {
+            let total = a.price * a.qty;
+            cost += total + (total * (a.gst || 0) / 100);
+        });
+        let bal = cost - credit;
+        document.getElementById('ex_balance').innerHTML = bal > 0 
+            ? `<span class="text-red-600">Collect: ₹${bal.toFixed(2)}</span>` 
+            : `<span class="text-green-600">Refund: ₹${Math.abs(bal).toFixed(2)}</span>`;
+    }
+
+    async function processExchangeFinal() {
+        let final_list = [];
+        exData.orig.forEach(o => {
+            let ret = exData.returns.find(r => r.id === o.id);
+            let rem = o.qty - (ret ? ret.qty : 0);
+            if(rem > 0) final_list.push({...o, qty: rem});
+        });
+        exData.additions.forEach(a => {
+            let ex = final_list.find(f => f.id === a.id);
+            if(ex) ex.qty += a.qty; else final_list.push(a);
+        });
+        const payload = { sale_id: exData.id, returns: exData.returns.filter(r => r.qty > 0), additions: exData.additions, final_items_list: final_list, new_total: final_list.reduce((s, i) => s + (i.price * i.qty), 0) };
+        const resp = await fetch('/process_exchange', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+        if(resp.ok) { location.reload(); }
+    }
+
+    function showReprint(btn) {
+        const items = JSON.parse(btn.dataset.items);
+        const reprintArea = document.getElementById('reprintArea');
+
+        // Inject Data
+        document.getElementById('pr_id').innerText = btn.dataset.id;
+        document.getElementById('pr_date').innerText = btn.dataset.date;
+        document.getElementById('pr_cust').innerText = btn.dataset.name || "Walking Customer";
+        document.getElementById('pr_ph').innerText = btn.dataset.phone || "N/A";
+        
+        const subtotal = items.reduce((s,i) => s+(i.price*i.qty), 0);
+        document.getElementById('pr_sub').innerText = "₹" + subtotal.toFixed(2);
+        document.getElementById('pr_disc').innerText = "-₹" + parseFloat(btn.dataset.discount).toFixed(2);
+        document.getElementById('grandTotal').innerText = "₹" + parseFloat(btn.dataset.total).toFixed(2);
+        
+        document.getElementById('pr_body').innerHTML = items.map(i => `
+            <tr>
+                <td style="padding: 4px 0;">
+                    <div style="font-weight: 900;">${i.name}</div>
+                    <div style="font-size: 8px;">${i.qty} x ₹${i.price.toFixed(2)}</div>
+                </td>
+                <td style="text-align: right; font-weight: 900; vertical-align: bottom;">₹${(i.price*i.qty).toFixed(2)}</td>
+            </tr>`).join('');
+
+        // Force visibility for printing
+        reprintArea.classList.remove('hidden');
+        
+        setTimeout(() => {
+            window.print();
+            reprintArea.classList.add('hidden');
+        }, 50);
+    }
+
+    function renderExAdditions() { document.getElementById('addition_list').innerHTML = exData.additions.map((item, idx) => `<div class="flex justify-between p-3 bg-green-50 border rounded-xl"><div class="text-xs font-bold uppercase">${item.name}</div><div class="flex gap-2"><input type="number" value="${item.qty}" oninput="exData.additions[${idx}].qty=parseInt(this.value);calculateExBalance()" class="w-12 p-1 border rounded font-black text-center"><button onclick="exData.additions.splice(${idx},1);renderExAdditions()" class="text-red-500 font-bold">✕</button></div></div>`).join(''); calculateExBalance(); }
+    function closeExModal() { document.getElementById('exchangeModal').classList.add('hidden'); }
+    
+    async function handleBulkImport(input) { 
+        const file = input.files[0]; 
+        if (!file) return; 
+        const reader = new FileReader(); 
+        reader.onload = async (e) => { 
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' }); 
+                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                const products = XLSX.utils.sheet_to_json(sheet); 
+                if (products.length === 0) { alert("Excel sheet is empty!"); return; }
+                if (confirm(`Attempting to upload ${products.length} products. Proceed?`)) { 
+                    for (const p of products) { 
+                        const fd = new FormData(); 
+                        fd.append('add_product', '1'); 
+                        fd.append('name_en', p.Name_EN || p.Name_en || p.name_en || p["Name (EN)"] || ''); 
+                        fd.append('name_ta', p.Name_TA || p.Name_Ta || p.name_ta || p["Name (TA)"] || ''); 
+                        fd.append('price', p.Price || p.price || 0); 
+                        fd.append('gst', p.GST || p.gst || 0); 
+                        fd.append('stock', p.Stock || p.stock || 0); 
+                        await fetch('/admin_post', { method: 'POST', body: fd }); 
+                    } 
+                    alert("Bulk Import Task Completed!"); 
+                    location.reload(); 
+                } 
+            } catch (err) { alert("Error reading Excel file."); }
+        }; 
+        reader.readAsArrayBuffer(file); 
+    }
+</script>
+{% endblock %}

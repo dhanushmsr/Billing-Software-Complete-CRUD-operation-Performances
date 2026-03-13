@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hardware Activation | SmartBill Pro</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.min.css') }}">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Force button visibility regardless of transitions */
+        .btn-visible {
+            opacity: 1 !important;
+            visibility: visible !important;
+            display: block !important;
+        }
+
+        input:focus, textarea:focus { 
+            border-color: #4f46e5; 
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); 
+        }
+
+        /* Prevent text-white from blending if bg fails */
+        .action-button {
+            background-color: #0f172a; /* Solid Slate 900 */
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex items-center justify-center p-6">
+
+    <div class="max-w-xl w-full">
+        <div class="bg-white rounded-[3rem] shadow-2xl overflow-hidden border border-gray-100">
+            
+            <div class="bg-indigo-600 p-10 text-white text-center">
+                <div class="w-20 h-20 bg-white/20 rounded-[2rem] flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
+                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+                    </svg>
+                </div>
+                <h1 class="text-3xl font-black tracking-tighter uppercase">System Activation</h1>
+                <p class="text-indigo-100 text-xs mt-2 opacity-80 font-bold tracking-widest uppercase">Manual Challenge-Response Protocol</p>
+            </div>
+
+            <div class="p-10">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                  {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="bg-red-50 border-l-4 border-red-500 text-red-700 px-4 py-3 rounded-2xl mb-6 text-xs font-bold">
+                            ⚠️ {{ message }}
+                        </div>
+                    {% endfor %}
+                  {% endif %}
+                {% endwith %}
+
+                <form action="/setup" method="POST" enctype="multipart/form-data" class="space-y-6" autocomplete="off">
+                    
+                    <div class="bg-indigo-50 p-6 rounded-[2rem] border-2 border-indigo-100 text-center">
+                        <label class="text-[10px] font-black text-indigo-400 uppercase tracking-[0.2em] block mb-2">Your Machine Challenge ID</label>
+                        <div class="flex items-center justify-center gap-4">
+                            <code class="text-2xl font-black text-indigo-700 tracking-[0.3em] font-mono">{{ challenge_id }}</code>
+                            <button type="button" onclick="copyChallenge()" class="p-2 bg-white text-indigo-600 rounded-xl shadow-sm hover:bg-indigo-600 hover:text-white transition-all">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                            </button>
+                        </div>
+                        <p class="text-[9px] text-indigo-400 font-bold mt-3 uppercase tracking-tighter">Share this ID with the developer to receive your key.</p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="text-[11px] font-black text-gray-400 uppercase tracking-widest ml-1">Activation Response Key</label>
+                        <input type="text" name="activation_key" required placeholder="Paste the key provided by developer" 
+                               class="w-full p-4 bg-gray-50 border-2 border-gray-100 rounded-2xl outline-none focus:border-indigo-500 transition-all font-mono font-black text-indigo-600 uppercase text-center tracking-widest">
+                    </div>
+
+                    <hr class="border-gray-100">
+
+                    <div class="space-y-2">
+                        <label class="text-[11px] font-black text-gray-400 uppercase tracking-widest ml-1">Company / Shop Name</label>
+                        <input type="text" name="comp_name" required placeholder="e.g. Smart Retail Solutions" 
+                               class="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl outline-none transition-all font-bold uppercase">
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="text-[11px] font-black text-gray-400 uppercase tracking-widest ml-1">Business Address</label>
+                        <textarea name="comp_address" rows="2" required placeholder="Street Address, City, Pincode" 
+                                  class="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl outline-none transition-all resize-none font-medium"></textarea>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="text-[11px] font-black text-gray-400 uppercase tracking-widest ml-1">Company Logo</label>
+                        <input type="file" name="logo" accept="image/*" 
+                               class="block w-full text-sm text-gray-500 file:mr-4 file:py-3 file:px-6 file:rounded-2xl file:border-0 file:text-xs file:font-black file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-gray-100 rounded-2xl cursor-pointer bg-gray-50">
+                    </div>
+
+                    <div class="bg-amber-50 p-4 rounded-2xl flex items-start gap-3 border border-amber-100">
+                        <svg class="w-5 h-5 text-amber-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                        <p class="text-[10px] text-amber-700 leading-tight font-bold uppercase tracking-tighter">
+                            Warning: This license will be permanently married to this computer hardware.
+                        </p>
+                    </div>
+
+                    <button type="submit" 
+                            class="action-button btn-visible w-full py-5 rounded-2xl font-black uppercase tracking-widest shadow-2xl hover:bg-black transition-all active:scale-95">
+                        Verify Key & Initialize System
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <p class="text-center mt-8 text-gray-400 text-[10px] font-black uppercase tracking-widest">
+            &copy; 2026 SmartBill Pro System | Secure Offline Activation
+        </p>
+    </div>
+
+    <script>
+        function copyChallenge() {
+            const code = "{{ challenge_id }}";
+            navigator.clipboard.writeText(code);
+            alert("Challenge ID Copied! Send this to the developer.");
+        }
+    </script>
+</body>
+</html>
