@@ -23,4 +23,5 @@ OFFLINE USE:
 SUPPORT:
 - For branding changes or technical help, please contact 
   your developer.
+mdhanushdsm@gmail.com
 ==================================================
