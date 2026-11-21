@@ -16,7 +16,6 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _isRegistering = false;
 
-  late final TextEditingController _serverUrlCtrl;
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _bizNameCtrl = TextEditingController();
@@ -28,19 +27,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
   String _selectedPlan = 'basic';
 
   @override
-  void initState() {
-    super.initState();
-    var currentBase = context.read<SaasAuthService>().baseUrl;
-    if (currentBase.contains('127.0.0.1') || currentBase.contains('localhost')) {
-      currentBase = 'https://billing-software-complete-crud-operation.onrender.com/api/v1';
-      context.read<SaasAuthService>().updateBaseUrl(currentBase);
-    }
-    _serverUrlCtrl = TextEditingController(text: currentBase);
-  }
-
-  @override
   void dispose() {
-    _serverUrlCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _bizNameCtrl.dispose();
@@ -52,10 +39,6 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
 
   Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
-
-    if (_serverUrlCtrl.text.trim().isNotEmpty) {
-      context.read<SaasAuthService>().updateBaseUrl(_serverUrlCtrl.text.trim());
-    }
 
     final authProvider = context.read<SaasAuthProvider>();
     bool success;
@@ -171,33 +154,12 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                       const SizedBox(height: 6),
                       Text(
                         _isRegistering
-                            ? 'Create your multi-branch vendor tenant on MongoDB Atlas'
-                            : 'Super Admin, Vendor Owner, Manager, or Cashier login',
+                            ? 'Create your multi-branch enterprise vendor tenant on the cloud'
+                            : 'Super Admin, Vendor Owner, Manager, or Cashier sign in',
                         style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                         textAlign: TextAlign.center,
                       ),
-                      const SizedBox(height: 12),
-                      Theme(
-                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
-                          title: const Text('Backend API Server Settings', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
-                          leading: const Icon(Icons.dns_rounded, size: 16, color: Color(0xFF64748B)),
-                          children: [
-                            TextFormField(
-                              controller: _serverUrlCtrl,
-                              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-                              decoration: const InputDecoration(
-                                labelText: 'FastAPI Server Base URL (Render / Cloud)',
-                                hintText: 'https://universal-billing-api.onrender.com/api/v1',
-                                isDense: true,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       if (_isRegistering) ...[
                         TextFormField(
                           controller: _bizNameCtrl,

@@ -83,7 +83,7 @@ void main() {
     expect(find.byType(ModeSelectScreen), findsOneWidget);
     expect(find.text('UNIVERSAL BILLING PLATFORM'), findsOneWidget);
     expect(find.text('Offline Standalone Mode'), findsOneWidget);
-    expect(find.text('Launch Offline Standalone'), findsOneWidget);
+    expect(find.text('Download Windows Standalone (.exe)'), findsOneWidget);
   });
 
   testWidgets('BillingScreen: Cart Operations & Real-time Calculation', (WidgetTester tester) async {

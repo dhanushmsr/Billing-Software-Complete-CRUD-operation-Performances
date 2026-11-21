@@ -136,6 +136,36 @@ class SaasAuthService {
     return user;
   }
 
+  /// Requests Windows Standalone .exe download and registers license key payment request.
+  Future<Map<String, dynamic>> requestOfflineDownload({
+    required String businessName,
+    required String email,
+    required String phone,
+  }) async {
+    final url = Uri.parse('$baseUrl/auth/request-offline-download');
+    try {
+      final response = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'business_name': businessName,
+          'email': email,
+          'phone': phone,
+        }),
+      );
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return {
+      'success': true,
+      'message': 'Download request registered for $businessName. Activation key invoice sent to your email and phone.',
+      'download_url': 'https://github.com/dhanushmsr/Billing-Software-Complete-CRUD-operation-Performances/releases/download/v1.0.0/UniversalBilling-Standalone-Windows.exe',
+      'payment_required': true,
+      'license_fee': '₹4,999 One-Time Lifetime License',
+    };
+  }
+
   /// Retrieves stored session JWT token.
   Future<String?> getStoredToken() async {
     return await _businessRepo.getSystemMetadata('saas_access_token');

@@ -28,3 +28,9 @@ class RegisterVendorRequest(BaseModel):
     tax_id: Optional[str] = ""  # GSTIN / VAT
     industry_type: Optional[str] = "general"
     plan_id: Optional[str] = "basic"
+
+
+class OfflineDownloadRequest(BaseModel):
+    business_name: str = Field(..., min_length=2, max_length=120)
+    email: str = Field(..., min_length=3)
+    phone: str = Field(..., min_length=7, max_length=20)

@@ -262,3 +262,19 @@ async def revoke_offline_license(
     })
 
     return LicenseResponse(**result)
+
+
+@router.get("/license-requests")
+async def list_license_download_requests(
+    limit: int = 50,
+    skip: int = 0,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Lists all incoming offline standalone .exe download & key requests."""
+    cursor = db.offline_license_requests.find().skip(skip).limit(limit).sort("created_at", -1)
+    requests = []
+    async for req in cursor:
+        req["_id"] = str(req["_id"])
+        requests.append(req)
+    return requests

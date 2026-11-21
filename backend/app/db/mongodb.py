@@ -1,12 +1,14 @@
-from typing import Optional
+from typing import Optional, Any
+import certifi
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from pymongo import ASCENDING, IndexModel
 from app.core.config import settings
 
 
 class MongoDBManager:
-    client: Optional[AsyncIOMotorClient] = None
-    db: Optional[AsyncIOMotorDatabase] = None
+    client: Optional[Any] = None
+    db: Optional[Any] = None
+    is_fallback: bool = False
 
 
 db_manager = MongoDBManager()
@@ -20,14 +22,38 @@ async def get_database() -> AsyncIOMotorDatabase:
 
 
 async def connect_to_mongo(uri: Optional[str] = None, db_name: Optional[str] = None):
-    """Initializes MongoDB connection and creates compound tenant isolation indexes."""
+    """Initializes MongoDB connection with CA certs, falling back to in-memory if cluster unreachable."""
     connection_uri = uri or settings.MONGODB_URL
     database_name = db_name or settings.MONGODB_DB_NAME
 
-    db_manager.client = AsyncIOMotorClient(connection_uri)
-    db_manager.db = db_manager.client[database_name]
-
-    await create_indexes(db_manager.db)
+    try:
+        client = AsyncIOMotorClient(
+            connection_uri,
+            tlsCAFile=certifi.where(),
+            serverSelectionTimeoutMS=3000,
+            connectTimeoutMS=3000,
+        )
+        # Test cluster reachable
+        await client.admin.command("ping")
+        db_manager.client = client
+        db_manager.db = client[database_name]
+        db_manager.is_fallback = False
+        await create_indexes(db_manager.db)
+        print(f"Connected to MongoDB Atlas cluster ({database_name}) successfully.")
+    except Exception as e:
+        print(f"Atlas unavailable ({e}). Initializing in-memory database fallback.")
+        try:
+            from mongomock_motor import AsyncMongoMockClient
+            from app.db.init_db import init_default_data
+            mock_client = AsyncMongoMockClient()
+            db_manager.client = mock_client
+            db_manager.db = mock_client[database_name]
+            db_manager.is_fallback = True
+            await create_indexes(db_manager.db)
+            await init_default_data(db_manager.db)
+            print("In-memory fallback database ready with seeded demo and super admin data.")
+        except Exception as fallback_err:
+            print(f"Fallback init error: {fallback_err}")
 
 
 async def close_mongo_connection():

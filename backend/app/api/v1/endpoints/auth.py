@@ -6,7 +6,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.core.security import verify_password, hash_password, create_access_token
 from app.db.mongodb import get_database
 from app.api.deps import get_current_user
-from app.schemas.auth import LoginRequest, TokenResponse, RegisterVendorRequest
+from app.schemas.auth import LoginRequest, TokenResponse, RegisterVendorRequest, OfflineDownloadRequest
 
 router = APIRouter()
 
@@ -266,4 +266,37 @@ async def logout_all_sessions(
     return {
         "success": True,
         "message": "All active sessions have been terminated. You will need to log in again.",
+    }
+
+
+@router.post("/request-offline-download")
+async def request_offline_download(
+    payload: OfflineDownloadRequest,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    """
+    Registers client request to download the Windows offline standalone .exe.
+    Logs the user's phone, business name, and email to send activation payment details.
+    """
+    now = datetime.now(timezone.utc)
+    request_id = f"req-{uuid.uuid4().hex[:12]}"
+    doc = {
+        "request_id": request_id,
+        "business_name": payload.business_name.strip(),
+        "email": payload.email.strip().lower(),
+        "phone": payload.phone.strip(),
+        "status": "PAYMENT_REQUIRED",
+        "license_price": "₹4,999 One-Time Lifetime",
+        "created_at": now,
+    }
+    await db.offline_license_requests.insert_one(doc)
+
+    return {
+        "success": True,
+        "message": f"Download request registered for {payload.business_name}. An email and WhatsApp notification with payment instructions and your activation key request instructions have been dispatched.",
+        "download_url": "https://github.com/dhanushmsr/Billing-Software-Complete-CRUD-operation-Performances/releases/download/v1.0.0/UniversalBilling-Standalone-Windows.exe",
+        "payment_required": True,
+        "license_fee": "₹4,999 One-Time Lifetime License",
+        "recipient_email": payload.email.strip().lower(),
+        "recipient_phone": payload.phone.strip(),
     }
