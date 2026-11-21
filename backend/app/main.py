@@ -45,6 +45,19 @@ app.add_middleware(
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 
+@app.get("/", tags=["Root"])
+async def root():
+    """Root platform status and documentation gateway."""
+    return {
+        "status": "online",
+        "service": settings.PROJECT_NAME,
+        "environment": settings.ENV,
+        "docs_url": f"{settings.API_V1_STR}/docs",
+        "health_url": "/health",
+        "version": "1.0.0",
+    }
+
+
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Platform health check."""
