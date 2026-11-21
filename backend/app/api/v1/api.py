@@ -13,6 +13,16 @@ from app.api.v1.endpoints import (
 
 api_router = APIRouter()
 
+
+@api_router.get("/")
+async def api_root():
+    return {
+        "message": "Universal Billing SaaS REST API v1",
+        "docs": "/api/v1/docs",
+        "openapi": "/api/v1/openapi.json",
+        "status": "online",
+    }
+
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
 api_router.include_router(super_admin.router, prefix="/super-admin", tags=["Super Admin Platform Control Plane"])
 api_router.include_router(tenants.router, prefix="/tenants", tags=["Vendor Business Workspaces"])
