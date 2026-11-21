@@ -8,13 +8,13 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     API_V1_STR: str = "/api/v1"
 
-    # Security: Secrets must be loaded via environment variables in production
-    SECRET_KEY: str = "CHANGE_ME_IN_PRODUCTION_SUPER_SECRET_KEY_MIN_32_BYTES"
+    # Security: 256-bit cryptographic secret key
+    SECRET_KEY: str = "56ec94523343e9926d32d5dbb0c98974f8aeb35d3aacbf84b66624f9d589413f"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     ALGORITHM: str = "HS256"
 
-    # MongoDB Atlas
-    MONGODB_URL: str = "mongodb://localhost:27017"
+    # MongoDB Atlas (default points directly to cluster)
+    MONGODB_URL: str = "mongodb+srv://dhanushm2k4_db_user:JS7TFTFckYaZGqCm@builling.g98xemt.mongodb.net/?retryWrites=true&w=majority"
     MONGODB_DB_NAME: str = "universal_billing_saas"
 
     # Payment Gateway - Razorpay
