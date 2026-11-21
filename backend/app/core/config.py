@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     ALGORITHM: str = "HS256"
 
+    @property
+    def effective_secret_key(self) -> str:
+        if not self.SECRET_KEY or not str(self.SECRET_KEY).strip():
+            return "56ec94523343e9926d32d5dbb0c98974f8aeb35d3aacbf84b66624f9d589413f"
+        return str(self.SECRET_KEY).strip()
+
     # MongoDB Atlas (default points directly to cluster)
     MONGODB_URL: str = "mongodb+srv://dhanushm2k4_db_user:JS7TFTFckYaZGqCm@builling.g98xemt.mongodb.net/?retryWrites=true&w=majority"
     MONGODB_DB_NAME: str = "universal_billing_saas"

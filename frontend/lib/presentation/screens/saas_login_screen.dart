@@ -30,7 +30,11 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
   @override
   void initState() {
     super.initState();
-    final currentBase = context.read<SaasAuthService>().baseUrl;
+    var currentBase = context.read<SaasAuthService>().baseUrl;
+    if (currentBase.contains('127.0.0.1') || currentBase.contains('localhost')) {
+      currentBase = 'https://billing-software-complete-crud-operation.onrender.com/api/v1';
+      context.read<SaasAuthService>().updateBaseUrl(currentBase);
+    }
     _serverUrlCtrl = TextEditingController(text: currentBase);
   }
 
@@ -228,12 +232,20 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                       TextFormField(
                         controller: _emailCtrl,
                         keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
-                          labelText: 'Email Address',
-                          prefixIcon: Icon(Icons.email_outlined),
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: _isRegistering ? 'Email Address' : 'Email Address or Username',
+                          prefixIcon: const Icon(Icons.person_outline_rounded),
+                          border: const OutlineInputBorder(),
                         ),
-                        validator: (v) => v?.contains('@') != true ? 'Enter a valid email' : null,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) {
+                            return _isRegistering ? 'Enter valid business email' : 'Enter email or username';
+                          }
+                          if (_isRegistering && !v.contains('@')) {
+                            return 'Enter a valid email address';
+                          }
+                          return null;
+                        },
                       ),
                       const SizedBox(height: 14),
                       TextFormField(
@@ -244,7 +256,15 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                           prefixIcon: Icon(Icons.lock_outline_rounded),
                           border: OutlineInputBorder(),
                         ),
-                        validator: (v) => (v?.length ?? 0) < 6 ? 'Minimum 6 characters' : null,
+                        validator: (v) {
+                          if (v == null || v.isEmpty) {
+                            return 'Enter password';
+                          }
+                          if (_isRegistering && v.length < 6) {
+                            return 'Minimum 6 characters for new account';
+                          }
+                          return null;
+                        },
                       ),
                       const SizedBox(height: 24),
                       FilledButton(

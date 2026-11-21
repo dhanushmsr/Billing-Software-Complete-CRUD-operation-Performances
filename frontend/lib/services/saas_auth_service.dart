@@ -46,7 +46,7 @@ class SaasAuthService {
   final IBusinessRepository _businessRepo;
   static const String defaultApiUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://127.0.0.1:8000/api/v1',
+    defaultValue: 'https://billing-software-complete-crud-operation.onrender.com/api/v1',
   );
   String baseUrl;
 

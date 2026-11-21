@@ -13,9 +13,9 @@ db_manager = MongoDBManager()
 
 
 async def get_database() -> AsyncIOMotorDatabase:
-    """Returns the connected MongoDB database."""
+    """Returns the connected MongoDB database, auto-connecting if needed."""
     if db_manager.db is None:
-        raise RuntimeError("Database client is not initialized.")
+        await connect_to_mongo()
     return db_manager.db
 
 

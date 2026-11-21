@@ -9,4 +9,4 @@ then
 fi
 
 echo "=== Building Flutter Web Application ==="
-flutter build web --release
+flutter build web --release --dart-define=API_BASE_URL="https://billing-software-complete-crud-operation.onrender.com/api/v1"

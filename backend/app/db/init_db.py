@@ -82,13 +82,14 @@ async def init_default_data(db: AsyncIOMotorDatabase):
         )
 
     # 2. Super Admin Account: username "dhanush", password "123"
+    admin_password = settings.SUPER_ADMIN_PASSWORD if settings.SUPER_ADMIN_PASSWORD and str(settings.SUPER_ADMIN_PASSWORD).strip() else "123"
     admin_doc = {
         "user_id": "usr-superadmin-001",
         "tenant_id": None,  # Platform-wide authority
-        "email": settings.SUPER_ADMIN_EMAIL.lower(),
+        "email": settings.SUPER_ADMIN_EMAIL.lower() if settings.SUPER_ADMIN_EMAIL and str(settings.SUPER_ADMIN_EMAIL).strip() else "dhanush@universalbilling.io",
         "username": "dhanush",
         "full_name": "Dhanush (Platform Super Admin)",
-        "hashed_password": hash_password(settings.SUPER_ADMIN_PASSWORD),
+        "hashed_password": hash_password(admin_password),
         "role": "SUPER_ADMIN",
         "permissions": ["*"],  # Full root permissions
         "branch_ids": [],
