@@ -1,0 +1,290 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../services/saas_auth_service.dart';
+import '../providers/saas_auth_provider.dart';
+import 'standalone_main_shell.dart';
+import 'super_admin_screen.dart';
+
+class SaasLoginScreen extends StatefulWidget {
+  const SaasLoginScreen({super.key});
+
+  @override
+  State<SaasLoginScreen> createState() => _SaasLoginScreenState();
+}
+
+class _SaasLoginScreenState extends State<SaasLoginScreen> {
+  final _formKey = GlobalKey<FormState>();
+  bool _isRegistering = false;
+
+  late final TextEditingController _serverUrlCtrl;
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  final _bizNameCtrl = TextEditingController();
+  final _ownerNameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _taxIdCtrl = TextEditingController();
+
+  String _selectedIndustry = 'general';
+  String _selectedPlan = 'basic';
+
+  @override
+  void initState() {
+    super.initState();
+    final currentBase = context.read<SaasAuthService>().baseUrl;
+    _serverUrlCtrl = TextEditingController(text: currentBase);
+  }
+
+  @override
+  void dispose() {
+    _serverUrlCtrl.dispose();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    _bizNameCtrl.dispose();
+    _ownerNameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _taxIdCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSubmit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_serverUrlCtrl.text.trim().isNotEmpty) {
+      context.read<SaasAuthService>().updateBaseUrl(_serverUrlCtrl.text.trim());
+    }
+
+    final authProvider = context.read<SaasAuthProvider>();
+    bool success;
+
+    if (_isRegistering) {
+      success = await authProvider.registerVendor(
+        businessName: _bizNameCtrl.text.trim(),
+        email: _emailCtrl.text.trim(),
+        password: _passwordCtrl.text.trim(),
+        ownerName: _ownerNameCtrl.text.trim(),
+        phone: _phoneCtrl.text.trim(),
+        taxId: _taxIdCtrl.text.trim(),
+        industryType: _selectedIndustry,
+        planId: _selectedPlan,
+      );
+    } else {
+      success = await authProvider.login(
+        _emailCtrl.text.trim(),
+        _passwordCtrl.text.trim(),
+      );
+    }
+
+    if (!mounted) return;
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_isRegistering ? 'Vendor registered successfully!' : 'Login successful!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      if (authProvider.currentUser?.role == 'SUPER_ADMIN') {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const SuperAdminScreen()),
+          (route) => false,
+        );
+      } else {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const StandaloneMainShell()),
+          (route) => false,
+        );
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(authProvider.errorMessage ?? 'Authentication failed'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authProvider = context.watch<SaasAuthProvider>();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        title: const Text('Online SaaS Portal'),
+        elevation: 0,
+        backgroundColor: Colors.white,
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.cloud_done_rounded, color: Colors.white, size: 24),
+                            SizedBox(width: 10),
+                            Text(
+                              'UNIVERSAL CLOUD SAAS',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        _isRegistering ? 'Register New Business' : 'Sign in to Workspace',
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: Color(0xFF0F172A)),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _isRegistering
+                            ? 'Create your multi-branch vendor tenant on MongoDB Atlas'
+                            : 'Super Admin, Vendor Owner, Manager, or Cashier login',
+                        style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      Theme(
+                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          title: const Text('Backend API Server Settings', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                          leading: const Icon(Icons.dns_rounded, size: 16, color: Color(0xFF64748B)),
+                          children: [
+                            TextFormField(
+                              controller: _serverUrlCtrl,
+                              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                              decoration: const InputDecoration(
+                                labelText: 'FastAPI Server Base URL (Render / Cloud)',
+                                hintText: 'https://universal-billing-api.onrender.com/api/v1',
+                                isDense: true,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      if (_isRegistering) ...[
+                        TextFormField(
+                          controller: _bizNameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Business / Company Name',
+                            prefixIcon: Icon(Icons.store_rounded),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) => v?.trim().isEmpty == true ? 'Required' : null,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _ownerNameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Owner Full Name',
+                            prefixIcon: Icon(Icons.person_rounded),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (v) => v?.trim().isEmpty == true ? 'Required' : null,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _taxIdCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Tax ID / GSTIN (Optional)',
+                            prefixIcon: Icon(Icons.receipt_rounded),
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      TextFormField(
+                        controller: _emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'Email Address',
+                          prefixIcon: Icon(Icons.email_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (v) => v?.contains('@') != true ? 'Enter a valid email' : null,
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _passwordCtrl,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Password',
+                          prefixIcon: Icon(Icons.lock_outline_rounded),
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (v) => (v?.length ?? 0) < 6 ? 'Minimum 6 characters' : null,
+                      ),
+                      const SizedBox(height: 24),
+                      FilledButton(
+                        onPressed: authProvider.isLoading ? null : _handleSubmit,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          backgroundColor: const Color(0xFF0F172A),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: authProvider.isLoading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : Text(
+                                _isRegistering ? 'Create Tenant & Get Started' : 'Sign In',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                              ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _isRegistering = !_isRegistering);
+                        },
+                        child: Text(
+                          _isRegistering
+                              ? 'Already have an account? Sign In'
+                              : 'Don\'t have an account? Register your Business',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

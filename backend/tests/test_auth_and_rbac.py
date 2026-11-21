@@ -1,0 +1,56 @@
+import pytest
+from httpx import AsyncClient
+from app.core.config import settings
+
+
+@pytest.mark.asyncio
+async def test_super_admin_login(client: AsyncClient):
+    response = await client.post(
+        f"{settings.API_V1_STR}/auth/login",
+        json={"email": settings.SUPER_ADMIN_EMAIL, "password": settings.SUPER_ADMIN_PASSWORD},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["role"] == "SUPER_ADMIN"
+    assert "access_token" in data
+    assert data["email"] == settings.SUPER_ADMIN_EMAIL
+
+
+@pytest.mark.asyncio
+async def test_vendor_registration_and_login(client: AsyncClient):
+    # 1. Register new vendor
+    reg_payload = {
+        "business_name": "Apex Pharmacy Pvt Ltd",
+        "legal_name": "Apex Healthcare Solutions",
+        "email": "owner@apexpharmacy.com",
+        "password": "SecurePassword123!",
+        "owner_name": "Dr. Rajesh Kumar",
+        "phone": "+91 98888 12345",
+        "tax_id": "33AABCU9603R1ZX",
+        "industry_type": "pharmacy",
+        "plan_id": "basic",
+    }
+    reg_res = await client.post(f"{settings.API_V1_STR}/auth/register-vendor", json=reg_payload)
+    assert reg_res.status_code == 201
+    data = reg_res.json()
+    assert data["role"] == "VENDOR_OWNER"
+    assert data["tenant_id"].startswith("tnt-")
+    assert "access_token" in data
+
+    # 2. Login with registered vendor credentials
+    login_res = await client.post(
+        f"{settings.API_V1_STR}/auth/login",
+        json={"email": "owner@apexpharmacy.com", "password": "SecurePassword123!"},
+    )
+    assert login_res.status_code == 200
+    login_data = login_res.json()
+    assert login_data["role"] == "VENDOR_OWNER"
+    assert login_data["tenant_id"] == data["tenant_id"]
+
+    # 3. Test /me profile endpoint
+    headers = {"Authorization": f"Bearer {login_data['access_token']}"}
+    me_res = await client.get(f"{settings.API_V1_STR}/auth/me", headers=headers)
+    assert me_res.status_code == 200
+    me_data = me_res.json()
+    assert me_data["email"] == "owner@apexpharmacy.com"
+    assert me_data["role"] == "VENDOR_OWNER"

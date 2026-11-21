@@ -1,0 +1,24 @@
+from fastapi import APIRouter
+from app.api.v1.endpoints import (
+    auth,
+    super_admin,
+    tenants,
+    users,
+    catalog,
+    billing,
+    reports,
+    payments,
+    migration,
+)
+
+api_router = APIRouter()
+
+api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
+api_router.include_router(super_admin.router, prefix="/super-admin", tags=["Super Admin Platform Control Plane"])
+api_router.include_router(tenants.router, prefix="/tenants", tags=["Vendor Business Workspaces"])
+api_router.include_router(users.router, prefix="/users", tags=["Manager & Cashier RBAC Management"])
+api_router.include_router(catalog.router, prefix="/catalog", tags=["Catalog & Inventory Management"])
+api_router.include_router(billing.router, prefix="/billing", tags=["Billing & Point of Sale Ledger"])
+api_router.include_router(reports.router, prefix="/reports", tags=["Analytics & Financial Reports"])
+api_router.include_router(payments.router, prefix="/payments", tags=["Payment Provider Gateway & Webhooks"])
+api_router.include_router(migration.router, prefix="/migration", tags=["Offline-to-SaaS Migration Assistant"])
