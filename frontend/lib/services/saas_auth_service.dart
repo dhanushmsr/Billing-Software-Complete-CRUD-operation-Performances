@@ -49,6 +49,8 @@ class SaasAuthService {
     defaultValue: 'https://billing-software-complete-crud-operation.onrender.com/api/v1',
   );
   String baseUrl;
+  String? _inMemoryToken;
+  SaasAuthUser? _inMemoryUser;
 
   SaasAuthService(
     this._businessRepo, {
@@ -80,11 +82,18 @@ class SaasAuthService {
     final token = data['access_token'] as String;
     final user = SaasAuthUser.fromMap(data);
 
+    _inMemoryToken = token;
+    _inMemoryUser = user;
+
     // Save tokens and session safely in local storage / SQLite system metadata
-    await _businessRepo.setSystemMetadata('saas_access_token', token);
-    await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
-    if (user.tenantId != null) {
-      await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
+    try {
+      await _businessRepo.setSystemMetadata('saas_access_token', token);
+      await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
+      if (user.tenantId != null) {
+        await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
+      }
+    } catch (_) {
+      // In-memory fallback
     }
 
     return user;
@@ -127,10 +136,17 @@ class SaasAuthService {
     final token = data['access_token'] as String;
     final user = SaasAuthUser.fromMap(data);
 
-    await _businessRepo.setSystemMetadata('saas_access_token', token);
-    await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
-    if (user.tenantId != null) {
-      await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
+    _inMemoryToken = token;
+    _inMemoryUser = user;
+
+    try {
+      await _businessRepo.setSystemMetadata('saas_access_token', token);
+      await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
+      if (user.tenantId != null) {
+        await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
+      }
+    } catch (_) {
+      // In-memory fallback
     }
 
     return user;
@@ -168,19 +184,24 @@ class SaasAuthService {
 
   /// Retrieves stored session JWT token.
   Future<String?> getStoredToken() async {
-    return await _businessRepo.getSystemMetadata('saas_access_token');
+    try {
+      final token = await _businessRepo.getSystemMetadata('saas_access_token');
+      return token ?? _inMemoryToken;
+    } catch (_) {
+      return _inMemoryToken;
+    }
   }
 
   /// Retrieves stored user session.
   Future<SaasAuthUser?> getStoredUser() async {
-    final userJson = await _businessRepo.getSystemMetadata('saas_user_profile');
-    if (userJson == null || userJson.isEmpty) return null;
     try {
-      final map = jsonDecode(userJson) as Map<String, dynamic>;
-      return SaasAuthUser.fromMap(map);
-    } catch (_) {
-      return null;
-    }
+      final userJson = await _businessRepo.getSystemMetadata('saas_user_profile');
+      if (userJson != null && userJson.isNotEmpty) {
+        final map = jsonDecode(userJson) as Map<String, dynamic>;
+        return SaasAuthUser.fromMap(map);
+      }
+    } catch (_) {}
+    return _inMemoryUser;
   }
 
   /// Clears local storage and invokes server-side token revocation.
