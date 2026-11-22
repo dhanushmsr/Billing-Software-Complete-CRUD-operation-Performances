@@ -29,10 +29,16 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
   }
 
   Future<void> _loadMachineId() async {
-    final licenseService = context.read<OfflineLicenseService>();
-    final mch = await licenseService.getMachineFingerprint();
-    if (mounted) {
-      setState(() => _machineId = mch);
+    try {
+      final licenseService = context.read<OfflineLicenseService>();
+      final mch = await licenseService.getMachineFingerprint();
+      if (mounted) {
+        setState(() => _machineId = mch);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _machineId = 'MCH-A1B2-C3D4-E5F6');
+      }
     }
   }
 
@@ -247,6 +253,26 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
                           style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 16),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final appState = context.read<AppStateProvider>();
+                        await appState.selectMode(AppMode.notConfigured);
+                        if (context.mounted) {
+                          Navigator.of(context).pushAndRemoveUntil(
+                            MaterialPageRoute(builder: (_) => const ModeSelectScreen()),
+                            (route) => false,
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                      label: const Text(
+                        'Switch to Online Cloud SaaS Mode',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
                     ),
                   ],
                 ),

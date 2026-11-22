@@ -1,6 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:io' show Platform;
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import '../domain/repositories/i_business_repository.dart';
 
 class OfflineLicenseService {
@@ -14,27 +15,40 @@ class OfflineLicenseService {
   /// Generates a deterministic, unique machine fingerprint.
   /// Formats cleanly as MCH-XXXX-YYYY-ZZZZ.
   Future<String> getMachineFingerprint() async {
-    // Check if machine fingerprint was already cached in local SQLite
-    final cached = await _businessRepo.getSystemMetadata('cached_machine_fingerprint');
-    if (cached != null && cached.isNotEmpty) {
-      return cached;
+    try {
+      // Check if machine fingerprint was already cached in local storage
+      final cached = await _businessRepo.getSystemMetadata('cached_machine_fingerprint');
+      if (cached != null && cached.isNotEmpty) {
+        return cached;
+      }
+
+      if (kIsWeb) {
+        final webSeed = 'WEB_STANDALONE_SIMULATION';
+        final hash = sha256.convert(utf8.encode(webSeed)).toString().toUpperCase();
+        final chunk = hash.substring(0, 12);
+        final fingerprint = 'MCH-${chunk.substring(0, 4)}-${chunk.substring(4, 8)}-${chunk.substring(8, 12)}';
+        await _businessRepo.setSystemMetadata('cached_machine_fingerprint', fingerprint);
+        return fingerprint;
+      }
+
+      // Native desktop: Derive stable machine fingerprint from OS environment
+      final envKey = Platform.environment['COMPUTERNAME'] ??
+          Platform.environment['USERDOMAIN'] ??
+          Platform.environment['USERNAME'] ??
+          Platform.localHostname;
+      final osKey = '${Platform.operatingSystem}-${Platform.operatingSystemVersion}';
+
+      final rawSeed = 'MACHINE_SEED:$envKey:$osKey';
+      final hash = sha256.convert(utf8.encode(rawSeed)).toString().toUpperCase();
+
+      final chunk = hash.substring(0, 12);
+      final fingerprint = 'MCH-${chunk.substring(0, 4)}-${chunk.substring(4, 8)}-${chunk.substring(8, 12)}';
+
+      await _businessRepo.setSystemMetadata('cached_machine_fingerprint', fingerprint);
+      return fingerprint;
+    } catch (_) {
+      return 'MCH-STANDALONE-DEFAULT';
     }
-
-    // Derive stable machine fingerprint from OS environment and installation identity
-    final envKey = Platform.environment['COMPUTERNAME'] ??
-        Platform.environment['USERDOMAIN'] ??
-        Platform.environment['USERNAME'] ??
-        Platform.localHostname;
-    final osKey = '${Platform.operatingSystem}-${Platform.operatingSystemVersion}';
-
-    final rawSeed = 'MACHINE_SEED:$envKey:$osKey';
-    final hash = sha256.convert(utf8.encode(rawSeed)).toString().toUpperCase();
-
-    final chunk = hash.substring(0, 12);
-    final fingerprint = 'MCH-${chunk.substring(0, 4)}-${chunk.substring(4, 8)}-${chunk.substring(8, 12)}';
-
-    await _businessRepo.setSystemMetadata('cached_machine_fingerprint', fingerprint);
-    return fingerprint;
   }
 
   /// Verifies activation key against the local machine's fingerprint and locks it in SQLite with an anti-tamper seal.
