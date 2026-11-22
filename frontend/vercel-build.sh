@@ -30,7 +30,13 @@ TARGET_API_URL="${API_BASE_URL:-https://billing-software-complete-crud-operation
 echo "=== Building Flutter Web Application ==="
 echo "Target API Base URL: $TARGET_API_URL"
 
-flutter pub get
+echo "=== Resolving Dependencies ==="
+# If pub get fails with existing lockfile, remove lockfile and retry
+if ! flutter pub get; then
+    echo "=== Stale lockfile detected, regenerating pubspec.lock ==="
+    rm -f pubspec.lock
+    flutter pub get
+fi
 flutter build web --release --dart-define=API_BASE_URL="$TARGET_API_URL"
 
 # Verify build output
