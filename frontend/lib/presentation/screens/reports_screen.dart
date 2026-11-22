@@ -9,7 +9,9 @@ import '../widgets/common/page_header.dart';
 import '../widgets/common/stat_card.dart';
 
 class ReportsScreen extends StatefulWidget {
-  const ReportsScreen({super.key});
+  final VoidCallback? onBack;
+
+  const ReportsScreen({super.key, this.onBack});
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -87,6 +89,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           PageHeader(
             title: 'Reports & Business Intelligence',
             subtitle: 'Aggregate revenue ledger, tax compliance (CGST/SGST), discount totals, and stock valuation',
+            onBack: widget.onBack,
             actions: [
               SegmentedButton<String>(
                 segments: const [

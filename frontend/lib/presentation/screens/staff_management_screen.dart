@@ -256,6 +256,13 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
         title: const Text('Staff & Manager Management', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
         backgroundColor: Colors.white,
         elevation: 0,
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+                tooltip: 'Back',
+                onPressed: () => Navigator.maybePop(context),
+              )
+            : null,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),

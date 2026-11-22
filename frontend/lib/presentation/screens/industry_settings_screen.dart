@@ -28,7 +28,14 @@ class _IndustrySettingsScreenState extends State<IndustrySettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Industry Modules & Templates'),
+        title: const Text('Industry Modules & Templates', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          tooltip: 'Back to Settings',
+          onPressed: () => Navigator.maybePop(context),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(24),

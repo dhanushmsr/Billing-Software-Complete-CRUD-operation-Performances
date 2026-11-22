@@ -10,6 +10,7 @@ class EnterpriseTopbar extends StatelessWidget {
   final Widget? quickAction;
   final String modeLabel;
   final bool isOnline;
+  final VoidCallback? onBack;
 
   const EnterpriseTopbar({
     super.key,
@@ -20,6 +21,7 @@ class EnterpriseTopbar extends StatelessWidget {
     this.quickAction,
     required this.modeLabel,
     required this.isOnline,
+    this.onBack,
   });
 
   @override
@@ -38,6 +40,14 @@ class EnterpriseTopbar extends StatelessWidget {
             tooltip: 'Toggle Navigation',
             onPressed: onToggleSidebar,
           ),
+          if (onBack != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(Icons.arrow_back_rounded, size: 20, color: AppColors.slate800),
+              tooltip: 'Go Back',
+              onPressed: onBack,
+            ),
+          ],
           const SizedBox(width: 8),
           Expanded(
             child: Column(

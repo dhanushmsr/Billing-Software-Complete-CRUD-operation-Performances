@@ -7,6 +7,7 @@ class PageHeader extends StatelessWidget {
   final String? subtitle;
   final List<String>? breadcrumbs;
   final List<Widget>? actions;
+  final VoidCallback? onBack;
 
   const PageHeader({
     super.key,
@@ -14,6 +15,7 @@ class PageHeader extends StatelessWidget {
     this.subtitle,
     this.breadcrumbs,
     this.actions,
+    this.onBack,
   });
 
   @override
@@ -21,27 +23,55 @@ class PageHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (breadcrumbs != null && breadcrumbs!.isNotEmpty) ...[
+        if (breadcrumbs != null && breadcrumbs!.isNotEmpty || onBack != null) ...[
           Row(
             children: [
-              for (int i = 0; i < breadcrumbs!.length; i++) ...[
-                Text(
-                  breadcrumbs![i],
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: i == breadcrumbs!.length - 1 ? FontWeight.w600 : FontWeight.w400,
-                    color: i == breadcrumbs!.length - 1 ? AppColors.slate800 : AppColors.slate400,
+              if (onBack != null) ...[
+                InkWell(
+                  onTap: onBack,
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.slate100,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: AppColors.slate200),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.arrow_back_rounded, size: 13, color: AppColors.slate700),
+                        SizedBox(width: 4),
+                        Text(
+                          'Back',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.slate700),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                if (i < breadcrumbs!.length - 1)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6),
-                    child: Icon(Icons.chevron_right_rounded, size: 14, color: AppColors.slate400),
+                const SizedBox(width: 10),
+              ],
+              if (breadcrumbs != null) ...[
+                for (int i = 0; i < breadcrumbs!.length; i++) ...[
+                  Text(
+                    breadcrumbs![i],
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: i == breadcrumbs!.length - 1 ? FontWeight.w600 : FontWeight.w400,
+                      color: i == breadcrumbs!.length - 1 ? AppColors.slate800 : AppColors.slate400,
+                    ),
                   ),
+                  if (i < breadcrumbs!.length - 1)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6),
+                      child: Icon(Icons.chevron_right_rounded, size: 14, color: AppColors.slate400),
+                    ),
+                ],
               ],
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
         ],
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

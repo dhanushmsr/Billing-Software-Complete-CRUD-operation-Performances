@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/constants.dart';
 import '../../services/saas_auth_service.dart';
+import '../providers/app_state_provider.dart';
 import '../providers/saas_auth_provider.dart';
+import 'mode_select_screen.dart';
 import 'standalone_main_shell.dart';
 import 'super_admin_screen.dart';
 
@@ -106,9 +109,23 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text('Online SaaS Portal'),
+        title: const Text('Online SaaS Portal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         elevation: 0,
         backgroundColor: Colors.white,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          tooltip: 'Back to Mode Select',
+          onPressed: () async {
+            final appState = context.read<AppStateProvider>();
+            await appState.selectMode(AppMode.notConfigured);
+            if (context.mounted) {
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const ModeSelectScreen()),
+                (route) => false,
+              );
+            }
+          },
+        ),
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -268,6 +285,24 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                               ? 'Already have an account? Sign In'
                               : 'Don\'t have an account? Register your Business',
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final appState = context.read<AppStateProvider>();
+                          await appState.selectMode(AppMode.notConfigured);
+                          if (context.mounted) {
+                            Navigator.of(context).pushAndRemoveUntil(
+                              MaterialPageRoute(builder: (_) => const ModeSelectScreen()),
+                              (route) => false,
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.arrow_back_rounded, size: 14, color: Color(0xFF64748B)),
+                        label: const Text(
+                          'Switch to Offline Standalone Mode',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                         ),
                       ),
                     ],

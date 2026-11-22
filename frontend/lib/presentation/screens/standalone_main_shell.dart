@@ -102,7 +102,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
       case 'sales':
         return const SalesScreen();
       case 'reports':
-        return const ReportsScreen();
+        return ReportsScreen(onBack: () => setState(() => _activeSection = homeSection));
       case 'staff':
         return const StaffManagementScreen();
       case 'settings':
@@ -143,6 +143,10 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
     final role = isSaas ? (user?.role ?? 'CASHIER') : 'LOCAL_ADMIN';
 
     final navGroups = _buildNavGroups(isSaas, role);
+
+    final isCashier = isSaas && (role.toUpperCase() == 'CASHIER');
+    final homeSection = isCashier ? 'billing' : 'overview';
+    final canGoBack = _activeSection != homeSection;
 
     return Scaffold(
       backgroundColor: AppColors.slate50,
@@ -210,6 +214,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
                       onSearchTriggered: () => _openSearchDialog(context),
                       modeLabel: isSaas ? 'ONLINE SAAS • $role' : 'OFFLINE STANDALONE • LOCAL',
                       isOnline: isSaas,
+                      onBack: canGoBack ? () => setState(() => _activeSection = homeSection) : null,
                       quickAction: _activeSection != 'billing'
                           ? FilledButton.icon(
                               onPressed: () => setState(() => _activeSection = 'billing'),

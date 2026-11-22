@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../core/constants.dart';
 import '../../domain/repositories/i_business_repository.dart';
 import '../../services/offline_license_service.dart';
 import '../providers/app_state_provider.dart';
+import 'mode_select_screen.dart';
 import 'offline_setup_screen.dart';
 import 'standalone_main_shell.dart';
 
@@ -87,6 +89,25 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        title: const Text('Standalone Offline Activation', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          tooltip: 'Back to Mode Select',
+          onPressed: () async {
+            final appState = context.read<AppStateProvider>();
+            await appState.selectMode(AppMode.notConfigured);
+            if (context.mounted) {
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const ModeSelectScreen()),
+                (route) => false,
+              );
+            }
+          },
+        ),
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),

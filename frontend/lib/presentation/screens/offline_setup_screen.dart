@@ -3,11 +3,13 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/constants.dart';
 import '../../domain/models/business_profile.dart';
 import '../../domain/models/category.dart';
 import '../../domain/repositories/i_catalog_repository.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';
+import 'mode_select_screen.dart';
 import 'standalone_main_shell.dart';
 
 class OfflineSetupScreen extends StatefulWidget {
@@ -126,6 +128,22 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
         title: const Text(
           'Offline Business Profile Setup',
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              final appState = context.read<AppStateProvider>();
+              appState.selectMode(AppMode.notConfigured);
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const ModeSelectScreen()),
+                (route) => false,
+              );
+            }
+          },
         ),
         backgroundColor: Colors.white,
         elevation: 0,

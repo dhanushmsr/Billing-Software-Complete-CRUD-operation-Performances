@@ -143,6 +143,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   onSearchTriggered: () => _openSearchDialog(context),
                   modeLabel: 'SUPER ADMIN • CLOUD ROOT',
                   isOnline: true,
+                  onBack: _activeSection != 'overview' ? () => setState(() => _activeSection = 'overview') : null,
                   quickAction: _activeSection == 'plans'
                       ? FilledButton.icon(
                           onPressed: () => _showCreatePlanDialog(context),
