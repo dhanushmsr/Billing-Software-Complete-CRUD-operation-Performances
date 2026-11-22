@@ -220,3 +220,55 @@ async def update_product(
         created_at=result["created_at"],
         updated_at=result["updated_at"],
     )
+
+
+@router.get("/products/{product_id}", response_model=ProductResponse)
+async def get_product(
+    product_id: str,
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_permission("catalog:read")),
+):
+    """Retrieves single product details by product_id scoped to tenant."""
+    prod = await db.products.find_one({"product_id": product_id, "tenant_id": tenant_id})
+    if not prod:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+
+    return ProductResponse(
+        product_id=prod["product_id"],
+        tenant_id=prod["tenant_id"],
+        category_id=prod.get("category_id", ""),
+        sku=prod["sku"],
+        barcode=prod.get("barcode", ""),
+        name_en=prod["name_en"],
+        name_secondary=prod.get("name_secondary", ""),
+        unit=prod.get("unit", "PCS"),
+        unit_price_cents=prod["unit_price_cents"],
+        purchase_price_cents=prod.get("purchase_price_cents", 0),
+        tax_rate_basis_points=prod.get("tax_rate_basis_points", 0),
+        tax_inclusive=prod.get("tax_inclusive", True),
+        stock_quantity=prod.get("stock_quantity", 0),
+        min_stock_alert=prod.get("min_stock_alert", 10),
+        is_active=prod.get("is_active", True),
+        industry_attributes=prod.get("industry_attributes", {}),
+        created_at=prod["created_at"],
+        updated_at=prod.get("updated_at", prod["created_at"]),
+    )
+
+
+@router.delete("/products/{product_id}")
+async def delete_product(
+    product_id: str,
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_permission("catalog:write")),
+):
+    """Soft-deletes a product by setting is_active=False."""
+    result = await db.products.update_one(
+        {"product_id": product_id, "tenant_id": tenant_id},
+        {"$set": {"is_active": False, "updated_at": datetime.now(timezone.utc)}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+    return {"message": "Product deleted successfully", "product_id": product_id}
+

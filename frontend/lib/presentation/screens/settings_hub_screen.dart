@@ -9,6 +9,7 @@ import 'industry_settings_screen.dart';
 import 'invoice_designer_screen.dart';
 import 'mode_select_screen.dart';
 import 'offline_setup_screen.dart';
+import 'staff_management_screen.dart';
 
 class SettingsHubScreen extends StatelessWidget {
   const SettingsHubScreen({super.key});
@@ -105,6 +106,23 @@ class SettingsHubScreen extends StatelessWidget {
           const SizedBox(height: 20),
 
           // Settings Options Grid / List
+          if (context.watch<AppStateProvider>().appMode == AppMode.onlineSaas) ...[
+            _buildActionTile(
+              context,
+              icon: Icons.people_alt_rounded,
+              iconColor: const Color(0xFF4F46E5),
+              iconBg: const Color(0xFFEEF2FF),
+              title: 'Staff & Team Permissions',
+              subtitle: 'Manage Store Managers, Billing Cashiers, seat quota, and branch permissions',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const StaffManagementScreen()),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
           _buildActionTile(
             context,
             icon: Icons.receipt_long_rounded,

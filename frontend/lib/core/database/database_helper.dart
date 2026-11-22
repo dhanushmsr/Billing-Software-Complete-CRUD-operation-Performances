@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -10,12 +11,17 @@ class DatabaseHelper {
 
   DatabaseHelper._init();
 
-  static void initializeFfiIfDesktop() {
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+  static void initializeFfi() {
+    if (kIsWeb) {
+      databaseFactory = databaseFactoryFfiWeb;
+    } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
   }
+
+  // Alias for backward compatibility
+  static void initializeFfiIfDesktop() => initializeFfi();
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -24,17 +30,18 @@ class DatabaseHelper {
   }
 
   Future<Database> initInMemoryDatabase() async {
-    initializeFfiIfDesktop();
+    initializeFfi();
     final db = await openDatabase(
       inMemoryDatabasePath,
       version: 1,
       onCreate: _createDB,
+      onConfigure: _onConfigure,
     );
     return db;
   }
 
   Future<Database> _initDB(String filePath) async {
-    initializeFfiIfDesktop();
+    initializeFfi();
 
     String dbPath;
     if (kIsWeb) {
@@ -52,12 +59,22 @@ class DatabaseHelper {
       dbPath,
       version: 1,
       onCreate: _createDB,
+      onUpgrade: _onUpgrade,
       onConfigure: _onConfigure,
     );
   }
 
   static Future<void> _onConfigure(Database db) async {
-    await db.execute('PRAGMA foreign_keys = ON');
+    if (!kIsWeb) {
+      await db.execute('PRAGMA foreign_keys = ON');
+    }
+  }
+
+  static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    // Migration hooks for future schema increments
+    if (oldVersion < 2) {
+      // Future version migrations
+    }
   }
 
   static Future<void> _createDB(Database db, int version) async {

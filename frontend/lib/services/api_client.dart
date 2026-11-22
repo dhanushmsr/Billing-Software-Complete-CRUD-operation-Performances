@@ -1,0 +1,177 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+class ApiException implements Exception {
+  final int statusCode;
+  final String message;
+  final dynamic details;
+
+  ApiException(this.statusCode, this.message, [this.details]);
+
+  @override
+  String toString() => message;
+}
+
+class ApiClient {
+  static const String defaultApiUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://universal-billing-api.onrender.com/api/v1',
+  );
+
+  String baseUrl;
+  String? _authToken;
+  final http.Client _httpClient;
+
+  ApiClient({
+    String? baseUrl,
+    http.Client? httpClient,
+  })  : baseUrl = baseUrl ?? defaultApiUrl,
+        _httpClient = httpClient ?? http.Client();
+
+  void setAuthToken(String? token) {
+    _authToken = token;
+  }
+
+  String? get authToken => _authToken;
+
+  void updateBaseUrl(String newUrl) {
+    if (newUrl.trim().isNotEmpty) {
+      baseUrl = newUrl.trim();
+    }
+  }
+
+  Map<String, String> _buildHeaders([Map<String, String>? extraHeaders]) {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    if (_authToken != null && _authToken!.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $_authToken';
+    }
+    if (extraHeaders != null) {
+      headers.addAll(extraHeaders);
+    }
+    return headers;
+  }
+
+  Uri _buildUri(String path, [Map<String, dynamic>? queryParams]) {
+    final cleanBase = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+    final cleanPath = path.startsWith('/') ? path : '/$path';
+    final fullUrl = '$cleanBase$cleanPath';
+
+    if (queryParams == null || queryParams.isEmpty) {
+      return Uri.parse(fullUrl);
+    }
+
+    final sanitizedParams = <String, String>{};
+    queryParams.forEach((key, value) {
+      if (value != null) {
+        sanitizedParams[key] = value.toString();
+      }
+    });
+
+    return Uri.parse(fullUrl).replace(queryParameters: sanitizedParams);
+  }
+
+  Future<dynamic> get(String path, {Map<String, dynamic>? queryParams}) async {
+    final uri = _buildUri(path, queryParams);
+    try {
+      final response = await _httpClient
+          .get(uri, headers: _buildHeaders())
+          .timeout(const Duration(seconds: 15));
+      return _processResponse(response);
+    } catch (e) {
+      _handleNetworkError(e, 'GET', path);
+    }
+  }
+
+  Future<dynamic> post(String path, {dynamic body, Map<String, String>? headers}) async {
+    final uri = _buildUri(path);
+    try {
+      final response = await _httpClient
+          .post(
+            uri,
+            headers: _buildHeaders(headers),
+            body: body != null ? jsonEncode(body) : null,
+          )
+          .timeout(const Duration(seconds: 15));
+      return _processResponse(response);
+    } catch (e) {
+      _handleNetworkError(e, 'POST', path);
+    }
+  }
+
+  Future<dynamic> put(String path, {dynamic body}) async {
+    final uri = _buildUri(path);
+    try {
+      final response = await _httpClient
+          .put(
+            uri,
+            headers: _buildHeaders(),
+            body: body != null ? jsonEncode(body) : null,
+          )
+          .timeout(const Duration(seconds: 15));
+      return _processResponse(response);
+    } catch (e) {
+      _handleNetworkError(e, 'PUT', path);
+    }
+  }
+
+  Future<dynamic> delete(String path) async {
+    final uri = _buildUri(path);
+    try {
+      final response = await _httpClient
+          .delete(uri, headers: _buildHeaders())
+          .timeout(const Duration(seconds: 15));
+      return _processResponse(response);
+    } catch (e) {
+      _handleNetworkError(e, 'DELETE', path);
+    }
+  }
+
+  dynamic _processResponse(http.Response response) {
+    final statusCode = response.statusCode;
+    if (statusCode >= 200 && statusCode < 300) {
+      if (response.body.isEmpty) return null;
+      try {
+        return jsonDecode(response.body);
+      } catch (_) {
+        return response.body;
+      }
+    }
+
+    String errorMessage = 'Request failed with status $statusCode';
+    dynamic errorDetail;
+
+    if (response.body.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          if (decoded.containsKey('detail')) {
+            errorDetail = decoded['detail'];
+            if (errorDetail is String) {
+              errorMessage = errorDetail;
+            } else if (errorDetail is List) {
+              errorMessage = errorDetail.map((e) => e['msg'] ?? e.toString()).join(', ');
+            } else {
+              errorMessage = jsonEncode(errorDetail);
+            }
+          } else if (decoded.containsKey('message')) {
+            errorMessage = decoded['message'].toString();
+          }
+        }
+      } catch (_) {
+        errorMessage = response.body;
+      }
+    }
+
+    throw ApiException(statusCode, errorMessage, errorDetail);
+  }
+
+  Never _handleNetworkError(dynamic e, String method, String path) {
+    if (e is ApiException) throw e;
+    debugPrint('API Error on $method $path: $e');
+    throw ApiException(0, 'Network connection failure. Please verify internet connectivity or server availability.');
+  }
+}

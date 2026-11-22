@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
 import '../domain/repositories/i_business_repository.dart';
+import 'api_client.dart';
 
 class SaasAuthUser {
   final String userId;
@@ -44,56 +44,44 @@ class SaasAuthUser {
 
 class SaasAuthService {
   final IBusinessRepository _businessRepo;
-  static const String defaultApiUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://billing-software-complete-crud-operation.onrender.com/api/v1',
-  );
-  String baseUrl;
+  final ApiClient apiClient;
   String? _inMemoryToken;
   SaasAuthUser? _inMemoryUser;
 
   SaasAuthService(
     this._businessRepo, {
-    String? baseUrl,
-  }) : baseUrl = baseUrl ?? defaultApiUrl;
+    ApiClient? client,
+  }) : apiClient = client ?? ApiClient();
+
+  String get baseUrl => apiClient.baseUrl;
 
   void updateBaseUrl(String newUrl) {
-    if (newUrl.trim().isNotEmpty) {
-      baseUrl = newUrl.trim();
-    }
+    apiClient.updateBaseUrl(newUrl);
   }
 
   /// Logs in via FastAPI backend and saves token and user profile locally.
   Future<SaasAuthUser> login({required String email, required String password}) async {
-    final url = Uri.parse('$baseUrl/auth/login');
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'email': email, 'password': password}),
+    final response = await apiClient.post(
+      '/auth/login',
+      body: {'email': email.trim(), 'password': password},
     );
 
-    if (response.statusCode != 200) {
-      final error = jsonDecode(response.body);
-      final message = error['detail'] ?? 'Authentication failed';
-      throw Exception(message is String ? message : jsonEncode(message));
+    if (response is! Map<String, dynamic>) {
+      throw Exception('Invalid login response from server');
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final token = data['access_token'] as String;
-    final user = SaasAuthUser.fromMap(data);
+    final token = response['access_token'] as String;
+    final user = SaasAuthUser.fromMap(response);
 
     _inMemoryToken = token;
     _inMemoryUser = user;
+    apiClient.setAuthToken(token);
 
-    // Save tokens and session safely in local storage / SQLite system metadata
-    try {
-      await _businessRepo.setSystemMetadata('saas_access_token', token);
-      await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
-      if (user.tenantId != null) {
-        await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
-      }
-    } catch (_) {
-      // In-memory fallback
+    // Persist session tokens and user profile
+    await _businessRepo.setSystemMetadata('saas_access_token', token);
+    await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
+    if (user.tenantId != null) {
+      await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
     }
 
     return user;
@@ -110,69 +98,60 @@ class SaasAuthService {
     String industryType = 'general',
     String planId = 'basic',
   }) async {
-    final url = Uri.parse('$baseUrl/auth/register-vendor');
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'business_name': businessName,
-        'email': email,
+    final response = await apiClient.post(
+      '/auth/register-vendor',
+      body: {
+        'business_name': businessName.trim(),
+        'email': email.trim(),
         'password': password,
-        'owner_name': ownerName,
+        'owner_name': ownerName.trim(),
         'phone': phone ?? '',
         'tax_id': taxId ?? '',
         'industry_type': industryType,
         'plan_id': planId,
-      }),
+      },
     );
 
-    if (response.statusCode != 201) {
-      final error = jsonDecode(response.body);
-      final message = error['detail'] ?? 'Registration failed';
-      throw Exception(message is String ? message : jsonEncode(message));
+    if (response is! Map<String, dynamic>) {
+      throw Exception('Invalid registration response from server');
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final token = data['access_token'] as String;
-    final user = SaasAuthUser.fromMap(data);
+    final token = response['access_token'] as String;
+    final user = SaasAuthUser.fromMap(response);
 
     _inMemoryToken = token;
     _inMemoryUser = user;
+    apiClient.setAuthToken(token);
 
-    try {
-      await _businessRepo.setSystemMetadata('saas_access_token', token);
-      await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
-      if (user.tenantId != null) {
-        await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
-      }
-    } catch (_) {
-      // In-memory fallback
+    await _businessRepo.setSystemMetadata('saas_access_token', token);
+    await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
+    if (user.tenantId != null) {
+      await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
     }
 
     return user;
   }
 
-  /// Requests Windows Standalone .exe download and registers license key payment request.
+  /// Requests Windows Standalone .exe download and registers license key request.
   Future<Map<String, dynamic>> requestOfflineDownload({
     required String businessName,
     required String email,
     required String phone,
   }) async {
-    final url = Uri.parse('$baseUrl/auth/request-offline-download');
     try {
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
+      final response = await apiClient.post(
+        '/auth/request-offline-download',
+        body: {
           'business_name': businessName,
           'email': email,
           'phone': phone,
-        }),
+        },
       );
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
+      if (response is Map<String, dynamic>) {
+        return response;
       }
     } catch (_) {}
+
     return {
       'success': true,
       'message': 'Download request registered for $businessName. Activation key invoice sent to your email and phone.',
@@ -182,11 +161,15 @@ class SaasAuthService {
     };
   }
 
-  /// Retrieves stored session JWT token.
+  /// Retrieves stored session JWT token and restores it on ApiClient.
   Future<String?> getStoredToken() async {
     try {
       final token = await _businessRepo.getSystemMetadata('saas_access_token');
-      return token ?? _inMemoryToken;
+      final effectiveToken = token ?? _inMemoryToken;
+      if (effectiveToken != null && effectiveToken.isNotEmpty) {
+        apiClient.setAuthToken(effectiveToken);
+      }
+      return effectiveToken;
     } catch (_) {
       return _inMemoryToken;
     }
@@ -209,21 +192,13 @@ class SaasAuthService {
     final token = await getStoredToken();
     if (token != null && token.isNotEmpty) {
       try {
-        final url = Uri.parse('$baseUrl/auth/logout');
-        // Notify server to invalidate the token JTI
-        await http.post(
-          url,
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $token',
-          },
-        ).timeout(const Duration(seconds: 3));
-      } catch (_) {
-        // Fallback: continue clearing local storage even if offline or server unreachable
-      }
+        await apiClient.post('/auth/logout');
+      } catch (_) {}
     }
 
-    // Complete Wipe of Local Storage & Cached Session State
+    _inMemoryToken = null;
+    _inMemoryUser = null;
+    apiClient.setAuthToken(null);
     await clearLocalSession();
   }
 
@@ -234,9 +209,48 @@ class SaasAuthService {
     await _businessRepo.setSystemMetadata('saas_tenant_id', '');
   }
 
+  // ================= Vendor Staff & Subscription Management =================
+
+  /// Lists all staff users (managers and cashiers) under the vendor's tenant.
+  Future<List<Map<String, dynamic>>> getTenantUsers() async {
+    final res = await apiClient.get('/users/');
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  /// Creates a manager or cashier account (enforces subscription plan quota).
+  Future<Map<String, dynamic>> createTenantUser({
+    required String email,
+    required String fullName,
+    required String password,
+    required String role,
+    List<String> branchIds = const [],
+    List<String> permissions = const [],
+  }) async {
+    final res = await apiClient.post(
+      '/users/',
+      body: {
+        'email': email.trim().toLowerCase(),
+        'full_name': fullName.trim(),
+        'password': password,
+        'role': role.toUpperCase(),
+        'branch_ids': branchIds,
+        'permissions': permissions,
+      },
+    );
+    return res as Map<String, dynamic>;
+  }
+
+  /// Gets current tenant subscription plan and manager seat utilization.
+  Future<Map<String, dynamic>> getTenantSubscription() async {
+    final res = await apiClient.get('/tenants/subscription');
+    return res as Map<String, dynamic>;
+  }
+
   // ================= Super Admin Platform APIs =================
 
-  /// Generates a hardware-bound one-time offline standalone license key.
   Future<Map<String, dynamic>> generateOfflineLicense({
     required String clientName,
     required String machineFingerprint,
@@ -244,128 +258,57 @@ class SaasAuthService {
     String licenseType = 'LIFETIME_STANDALONE',
     String? notes,
   }) async {
-    final token = await getStoredToken();
-    final url = Uri.parse('$baseUrl/super-admin/licenses/generate');
-    final response = await http.post(
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({
+    final res = await apiClient.post(
+      '/super-admin/licenses/generate',
+      body: {
         'client_name': clientName,
         'machine_fingerprint': machineFingerprint,
         'client_phone': clientPhone ?? '',
         'license_type': licenseType,
         'notes': notes ?? '',
-      }),
-    );
-    if (response.statusCode != 201) {
-      final err = jsonDecode(response.body);
-      throw Exception(err['detail'] ?? 'Failed to generate license');
-    }
-    return jsonDecode(response.body) as Map<String, dynamic>;
-  }
-
-  /// Lists all issued offline standalone licenses.
-  Future<List<Map<String, dynamic>>> listOfflineLicenses() async {
-    final token = await getStoredToken();
-    final url = Uri.parse('$baseUrl/super-admin/licenses');
-    final response = await http.get(
-      url,
-      headers: {'Authorization': 'Bearer $token'},
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Failed to fetch licenses: ${response.body}');
-    }
-    final list = jsonDecode(response.body) as List<dynamic>;
-    return list.map((e) => e as Map<String, dynamic>).toList();
-  }
-
-  /// Revokes an issued offline license.
-  Future<void> revokeOfflineLicense(String licenseId) async {
-    final token = await getStoredToken();
-    final url = Uri.parse('$baseUrl/super-admin/licenses/$licenseId/revoke');
-    final response = await http.put(
-      url,
-      headers: {'Authorization': 'Bearer $token'},
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Failed to revoke license: ${response.body}');
-    }
-  }
-
-  /// Lists all registered vendor businesses.
-  Future<List<Map<String, dynamic>>> listVendors() async {
-    final token = await getStoredToken();
-    final url = Uri.parse('$baseUrl/super-admin/vendors');
-    final response = await http.get(
-      url,
-      headers: {'Authorization': 'Bearer $token'},
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Failed to fetch vendors: ${response.body}');
-    }
-    final list = jsonDecode(response.body) as List<dynamic>;
-    return list.map((e) => e as Map<String, dynamic>).toList();
-  }
-
-  /// Activates, deactivates, or suspends a vendor tenant.
-  Future<void> updateVendorStatus(String tenantId, String newStatus) async {
-    final token = await getStoredToken();
-    final url = Uri.parse('$baseUrl/super-admin/vendors/$tenantId/status?new_status=$newStatus');
-    final response = await http.put(
-      url,
-      headers: {'Authorization': 'Bearer $token'},
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Failed to update vendor status: ${response.body}');
-    }
-  }
-
-  /// Lists all dynamic subscription plans.
-  Future<List<Map<String, dynamic>>> listPlans() async {
-    final token = await getStoredToken();
-    final url = Uri.parse('$baseUrl/super-admin/plans');
-    final response = await http.get(
-      url,
-      headers: {'Authorization': 'Bearer $token'},
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Failed to fetch plans: ${response.body}');
-    }
-    final list = jsonDecode(response.body) as List<dynamic>;
-    return list.map((e) => e as Map<String, dynamic>).toList();
-  }
-
-  /// Updates pricing, manager seats, and feature availability for a plan.
-  Future<void> updatePlan(String planId, Map<String, dynamic> updateData) async {
-    final token = await getStoredToken();
-    final url = Uri.parse('$baseUrl/super-admin/plans/$planId');
-    final response = await http.put(
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
       },
-      body: jsonEncode(updateData),
     );
-    if (response.statusCode != 200) {
-      throw Exception('Failed to update plan: ${response.body}');
-    }
+    return res as Map<String, dynamic>;
   }
 
-  /// Fetches platform analytics including MRR and vendor distributions.
-  Future<Map<String, dynamic>> getPlatformAnalytics() async {
-    final token = await getStoredToken();
-    final url = Uri.parse('$baseUrl/super-admin/analytics');
-    final response = await http.get(
-      url,
-      headers: {'Authorization': 'Bearer $token'},
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Failed to fetch analytics: ${response.body}');
+  Future<List<Map<String, dynamic>>> listOfflineLicenses() async {
+    final res = await apiClient.get('/super-admin/licenses');
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
     }
-    return jsonDecode(response.body) as Map<String, dynamic>;
+    return [];
+  }
+
+  Future<void> revokeOfflineLicense(String licenseId) async {
+    await apiClient.put('/super-admin/licenses/$licenseId/revoke');
+  }
+
+  Future<List<Map<String, dynamic>>> listVendors() async {
+    final res = await apiClient.get('/super-admin/vendors');
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<void> updateVendorStatus(String tenantId, String newStatus) async {
+    await apiClient.put('/super-admin/vendors/$tenantId/status?new_status=$newStatus');
+  }
+
+  Future<List<Map<String, dynamic>>> listPlans() async {
+    final res = await apiClient.get('/super-admin/plans');
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<void> updatePlan(String planId, Map<String, dynamic> updateData) async {
+    await apiClient.put('/super-admin/plans/$planId', body: updateData);
+  }
+
+  Future<Map<String, dynamic>> getPlatformAnalytics() async {
+    final res = await apiClient.get('/super-admin/analytics');
+    return res as Map<String, dynamic>;
   }
 }

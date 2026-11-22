@@ -30,6 +30,8 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppStateProvider>();
+    final saasAuth = context.watch<SaasAuthProvider>();
+    final isSaas = appState.appMode == AppMode.onlineSaas;
     final business = appState.businessProfile;
 
     return Scaffold(
@@ -69,20 +71,24 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
             margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
+              color: isSaas ? const Color(0xFFEEF2FF) : const Color(0xFFECFDF5),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFA7F3D0)),
+              border: Border.all(color: isSaas ? const Color(0xFFC7D2FE) : const Color(0xFFA7F3D0)),
             ),
             child: Row(
-              children: const [
-                Icon(Icons.wifi_off_rounded, size: 14, color: Color(0xFF059669)),
-                SizedBox(width: 6),
+              children: [
+                Icon(
+                  isSaas ? Icons.cloud_done_rounded : Icons.wifi_off_rounded,
+                  size: 14,
+                  color: isSaas ? const Color(0xFF4F46E5) : const Color(0xFF059669),
+                ),
+                const SizedBox(width: 6),
                 Text(
-                  'OFFLINE STANDALONE • SQLITE',
+                  isSaas ? 'ONLINE SAAS • ${saasAuth.currentUser?.role ?? "CLOUD"}' : 'OFFLINE STANDALONE • LOCAL',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w900,
-                    color: Color(0xFF059669),
+                    color: isSaas ? const Color(0xFF4F46E5) : const Color(0xFF059669),
                     letterSpacing: 0.5,
                   ),
                 ),

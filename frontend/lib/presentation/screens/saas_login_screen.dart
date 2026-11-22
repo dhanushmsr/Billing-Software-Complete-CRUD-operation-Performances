@@ -63,6 +63,12 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
 
     if (!mounted) return;
     if (success) {
+      final appState = context.read<AppStateProvider>();
+      await appState.selectMode(AppMode.onlineSaas);
+      if (mounted) {
+        context.read<CatalogProvider>().loadCatalog();
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_isRegistering ? 'Vendor registered successfully!' : 'Login successful!'),

@@ -101,3 +101,34 @@ async def create_branch(
         {"$push": {"branches": branch.model_dump()}},
     )
     return branch
+
+
+@router.get("/subscription")
+async def get_tenant_subscription(
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    """Returns active subscription tier and quota usage for the tenant."""
+    sub = await db.subscriptions.find_one({"tenant_id": tenant_id})
+    tenant = await db.tenants.find_one({"tenant_id": tenant_id})
+    plan_id = tenant.get("plan_id", "basic") if tenant else "basic"
+    plan = await db.plans.find_one({"plan_id": plan_id})
+
+    manager_count = await db.users.count_documents({
+        "tenant_id": tenant_id,
+        "role": "MANAGER",
+        "is_active": True,
+    })
+
+    return {
+        "subscription_id": sub.get("subscription_id") if sub else "sub-active",
+        "plan_id": plan_id,
+        "plan_name": plan.get("name", "Basic Business") if plan else "Basic Business",
+        "status": sub.get("status", "ACTIVE") if sub else "ACTIVE",
+        "current_period_end": sub.get("current_period_end") if sub else None,
+        "max_managers": plan.get("max_managers", 2) if plan else 2,
+        "active_managers_count": manager_count,
+        "max_branches": plan.get("max_branches", 1) if plan else 1,
+        "features": plan.get("features", []) if plan else [],
+    }
+

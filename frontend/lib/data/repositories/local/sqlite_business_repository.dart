@@ -5,51 +5,36 @@ import '../../../domain/repositories/i_business_repository.dart';
 
 class SqliteBusinessRepository implements IBusinessRepository {
   final Database? _db;
-  final Map<String, String> _memoryMetadata = {};
-  BusinessProfile? _memoryProfile;
 
   SqliteBusinessRepository([this._db]);
 
-  Future<Database?> get _database async {
-    if (_db != null) return _db;
-    try {
-      return await DatabaseHelper.instance.database;
-    } catch (_) {
-      return null;
-    }
+  Future<Database> get _database async {
+    if (_db != null) return _db!;
+    return await DatabaseHelper.instance.database;
   }
 
   @override
   Future<BusinessProfile?> getProfile() async {
     final db = await _database;
-    if (db == null) return _memoryProfile;
-    try {
-      final results = await db.query('business_profile', limit: 1);
-      if (results.isEmpty) return null;
-      return BusinessProfile.fromMap(results.first);
-    } catch (_) {
-      return _memoryProfile;
-    }
+    final results = await db.query('business_profile', limit: 1);
+    if (results.isEmpty) return null;
+    return BusinessProfile.fromMap(results.first);
   }
 
   @override
   Future<void> saveProfile(BusinessProfile profile) async {
-    _memoryProfile = profile;
     final db = await _database;
-    if (db == null) return;
-    try {
-      final results = await db.query('business_profile', limit: 1);
-      if (results.isEmpty) {
-        await db.insert('business_profile', profile.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
-      } else {
-        await db.update(
-          'business_profile',
-          profile.toMap(),
-          where: 'id = ?',
-          whereArgs: [profile.id],
-        );
-      }
-    } catch (_) {}
+    final results = await db.query('business_profile', limit: 1);
+    if (results.isEmpty) {
+      await db.insert('business_profile', profile.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    } else {
+      await db.update(
+        'business_profile',
+        profile.toMap(),
+        where: 'id = ?',
+        whereArgs: [profile.id],
+      );
+    }
   }
 
   @override
@@ -61,32 +46,23 @@ class SqliteBusinessRepository implements IBusinessRepository {
   @override
   Future<String?> getSystemMetadata(String key) async {
     final db = await _database;
-    if (db == null) return _memoryMetadata[key];
-    try {
-      final results = await db.query(
-        'system_metadata',
-        where: 'key = ?',
-        whereArgs: [key],
-        limit: 1,
-      );
-      if (results.isEmpty) return _memoryMetadata[key];
-      return results.first['value'] as String?;
-    } catch (_) {
-      return _memoryMetadata[key];
-    }
+    final results = await db.query(
+      'system_metadata',
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (results.isEmpty) return null;
+    return results.first['value'] as String?;
   }
 
   @override
   Future<void> setSystemMetadata(String key, String value) async {
-    _memoryMetadata[key] = value;
     final db = await _database;
-    if (db == null) return;
-    try {
-      await db.insert(
-        'system_metadata',
-        {'key': key, 'value': value},
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    } catch (_) {}
+    await db.insert(
+      'system_metadata',
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 }

@@ -15,6 +15,9 @@ class ModeSelectScreen extends StatelessWidget {
   Future<void> _launchOfflineMode(BuildContext context) async {
     final appState = context.read<AppStateProvider>();
     await appState.selectMode(AppMode.offlineStandalone);
+    if (context.mounted) {
+      context.read<CatalogProvider>().loadCatalog();
+    }
 
     final licenseService = context.read<OfflineLicenseService>();
     final isActivated = await licenseService.isActivated();
