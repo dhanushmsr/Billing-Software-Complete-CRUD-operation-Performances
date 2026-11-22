@@ -18,7 +18,7 @@ This guide provides exact, step-by-step instructions to deploy the **Universal B
 +-------------------------------------------------------------+
 |                      Render Backend                         |
 |           FastAPI + Uvicorn Python Web Service              |
-|        https://universal-billing-api.onrender.com           |
+|   https://billing-software-complete-crud-operation.onrender.com   |
 +------------------------------+------------------------------+
                                |
                                | TLS MongoDB Driver (Motor)
@@ -40,7 +40,7 @@ This guide provides exact, step-by-step instructions to deploy the **Universal B
 2. Click **New +** -> **Web Service**.
 3. Select your GitHub repository: `Billing-Software-Complete-CRUD-operation-Performances`.
 4. Configure service settings:
-   - **Name**: `universal-billing-api`
+   - **Name**: `billing-software-complete-crud-operation`
    - **Region**: Oregon (US West) or Singapore / Frankfurt (choose closest to your users)
    - **Branch**: `saas-transformation/architecture-foundation` (or merged `main`)
    - **Root Directory**: `backend`
@@ -67,9 +67,9 @@ This guide provides exact, step-by-step instructions to deploy the **Universal B
 | `RAZORPAY_WEBHOOK_SECRET` | `placeholder_webhook_secret` | Webhook verification secret |
 
 6. Click **Create Web Service**. Render will install dependencies and launch the API server.
-7. Your API will be live at: `https://universal-billing-api.onrender.com`
-8. Verify health check: `https://universal-billing-api.onrender.com/health` returns `{"status":"healthy"}`.
-9. Interactive Swagger Documentation: `https://universal-billing-api.onrender.com/api/v1/docs`.
+7. Your API is live at: `https://billing-software-complete-crud-operation.onrender.com`
+8. Verify health check: `https://billing-software-complete-crud-operation.onrender.com/health` returns `{"status":"healthy"}`.
+9. Interactive Swagger Documentation: `https://billing-software-complete-crud-operation.onrender.com/api/v1/docs`.
 
 ---
 
@@ -98,7 +98,7 @@ This guide provides exact, step-by-step instructions to deploy the **Universal B
    - **Build Command**: `bash vercel-build.sh`
    - **Output Directory**: `build/web`
 5. Under **Environment Variables**, optionally set:
-   - `API_BASE_URL`: `https://universal-billing-api.onrender.com/api/v1`
+   - `API_BASE_URL`: `https://billing-software-complete-crud-operation.onrender.com/api/v1`
 6. Click **Deploy**.
 
 ---

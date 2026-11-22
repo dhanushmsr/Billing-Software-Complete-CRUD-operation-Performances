@@ -16,7 +16,7 @@ class ApiException implements Exception {
 class ApiClient {
   static const String defaultApiUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://universal-billing-api.onrender.com/api/v1',
+    defaultValue: 'https://billing-software-complete-crud-operation.onrender.com/api/v1',
   );
 
   String baseUrl;

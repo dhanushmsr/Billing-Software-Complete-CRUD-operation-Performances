@@ -9,7 +9,7 @@ then
 fi
 
 # Use API_BASE_URL from Vercel environment variable if set, otherwise fallback to default
-TARGET_API_URL="${API_BASE_URL:-https://universal-billing-api.onrender.com/api/v1}"
+TARGET_API_URL="${API_BASE_URL:-https://billing-software-complete-crud-operation.onrender.com/api/v1}"
 
 echo "=== Building Flutter Web Application ==="
 echo "Target API Base URL: $TARGET_API_URL"

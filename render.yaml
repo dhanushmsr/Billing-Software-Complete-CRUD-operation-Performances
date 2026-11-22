@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: universal-billing-api
+    name: billing-software-complete-crud-operation
     runtime: python
     rootDir: backend
     buildCommand: pip install -r requirements.txt
