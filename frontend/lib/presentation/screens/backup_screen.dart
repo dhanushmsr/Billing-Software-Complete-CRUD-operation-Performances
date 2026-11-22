@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../../domain/models/local_backup.dart';
 import '../../domain/repositories/i_backup_repository.dart';
+import '../../services/io_utils.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/sales_provider.dart';
@@ -76,8 +76,7 @@ class _BackupScreenState extends State<BackupScreen> {
       return;
     }
 
-    final file = File(path);
-    final exists = await file.exists();
+    final exists = await backupFileExists(path);
     if (!mounted) return;
     if (!exists) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -87,7 +86,7 @@ class _BackupScreenState extends State<BackupScreen> {
     }
 
     try {
-      final content = await file.readAsString();
+      final content = await readBackupFile(path);
       final Map<String, dynamic> data = jsonDecode(content);
       final backup = LocalBackup.fromMap(data);
 

@@ -1,9 +1,8 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
+import '../../services/io_utils.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -12,9 +11,7 @@ class DatabaseHelper {
   DatabaseHelper._init();
 
   static void initializeFfi() {
-    if (kIsWeb) {
-      databaseFactory = databaseFactoryFfiWeb;
-    } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (!kIsWeb && isDesktopPlatform) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
@@ -49,10 +46,7 @@ class DatabaseHelper {
     } else {
       final documentsDirectory = await getApplicationDocumentsDirectory();
       dbPath = p.join(documentsDirectory.path, 'SmartBillStandalone', filePath);
-      final dir = Directory(p.dirname(dbPath));
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
+      await ensureDirectoryExists(p.dirname(dbPath));
     }
 
     return await openDatabase(

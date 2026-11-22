@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../domain/models/business_profile.dart';
@@ -10,6 +9,7 @@ import '../../../domain/models/local_backup.dart';
 import '../../../domain/models/product.dart';
 import '../../../domain/models/stock_movement.dart';
 import '../../../domain/repositories/i_backup_repository.dart';
+import '../../../services/io_utils.dart';
 
 class SqliteBackupRepository implements IBackupRepository {
   final Database? _db;
@@ -112,20 +112,16 @@ class SqliteBackupRepository implements IBackupRepository {
   Future<String> exportToFile(String targetFilePath) async {
     final backup = await exportBackup();
     final jsonString = jsonEncode(backup.toMap());
-    final file = File(targetFilePath);
-    await file.parent.create(recursive: true);
-    await file.writeAsString(jsonString, flush: true);
-    return file.path;
+    return await writeBackupFile(targetFilePath, jsonString);
   }
 
   @override
   Future<void> restoreFromFile(String sourceFilePath) async {
-    final file = File(sourceFilePath);
-    if (!await file.exists()) {
+    if (!await backupFileExists(sourceFilePath)) {
       throw FileNotFoundException('Backup file not found at $sourceFilePath');
     }
 
-    final content = await file.readAsString();
+    final content = await readBackupFile(sourceFilePath);
     final Map<String, dynamic> data = jsonDecode(content);
     final backup = LocalBackup.fromMap(data);
     await restoreBackup(backup);
