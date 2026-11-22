@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "buildCommand": "cd frontend && bash vercel-build.sh",
+  "buildCommand": "if [ -d \"frontend\" ]; then cd frontend; fi && bash vercel-build.sh",
   "outputDirectory": "frontend/build/web",
   "routes": [
     {
