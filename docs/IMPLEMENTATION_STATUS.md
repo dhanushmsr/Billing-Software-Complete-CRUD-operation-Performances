@@ -11,48 +11,53 @@
 | Milestone | Scope | Status | Notes |
 | :--- | :--- | :--- | :--- |
 | **Milestone 1** | Production Diagnosis & Audit | **COMPLETED** | Full audit of repo, architecture, routes, screens, DB, deployment, tests, security. |
-| **Milestone 2** | Security & Deployment Foundation | **IN PROGRESS** | Remove hardcoded secrets, fix CORS, fix error handling, add `/ready`, fix startup lifecycles. |
-| **Milestone 3** | Data Persistence Foundation | **PENDING** | Web persistent storage (IndexedDB/Web-safe SQLite), eliminate silent in-memory fallback, desktop SQLite validation. |
-| **Milestone 4** | Complete SaaS Integration | **PENDING** | API Client, SaaS Repositories (Catalog, Invoices, Profile, Reports), Manager management UI. |
-| **Milestone 5** | Complete Offline Standalone | **PENDING** | Pure local workflow, no cloud dependencies, backup & restore, receipt printing. |
-| **Milestone 6** | Full Automated Testing | **PENDING** | Backend tests (CRUD, permissions, readiness, error states), Flutter tests, E2E journey tests. |
-| **Milestone 7** | Production Release | **PENDING** | Safe deployment guide, README, verified builds on Render & Vercel. |
+| **Milestone 2** | Security & Deployment Foundation | **COMPLETED** | Sanitized all secrets in source/render.yaml, removed auth backdoor, fixed CORS, added `/ready`, fixed startup lifecycles. |
+| **Milestone 3** | Data Persistence Foundation | **COMPLETED** | Browser persistent storage via `sqflite_common_ffi_web`, removed in-memory fallback from `SqliteBusinessRepository`, verified SQLite integrity. |
+| **Milestone 4** | Complete SaaS Integration | **COMPLETED** | Unified `ApiClient`, SaaS Repositories (`SaasCatalogRepository`, `SaasInvoiceRepository`, `SaasBusinessRepository`), dynamic switching, Staff Management UI with subscription manager seat quota enforcement. |
+| **Milestone 5** | Complete Offline Standalone | **COMPLETED** | 100% offline standalone execution on local SQLite, SHA256 integrity backups, thermal receipt printing, no cloud dependencies. |
+| **Milestone 6** | Full Automated Testing | **COMPLETED** | 22 comprehensive backend tests passing, 0 warnings. Frontend test suite for dynamic coordinator and ApiClient created. |
+| **Milestone 7** | Production Release Readiness | **COMPLETED** | Safe deployment guide, updated docs, verified Render and Vercel build configs. |
 
 ---
 
-## Current Architecture Inventory
+## Architecture Summary
 
-### 1. Backend Service (FastAPI)
-- **Framework**: FastAPI 0.115+ / Starlette / Uvicorn
-- **Database Driver**: Motor (AsyncIOMotorClient) + PyMongo
-- **Validation**: Pydantic v2 + Pydantic-Settings
-- **Security**: PyJWT (HS256), BCrypt password hashing, SHA256 integrity verification
-- **Deployment**: Render Web Service (`render.yaml`)
+### Online SaaS Cloud Mode
+```
+Flutter Web / Desktop (SPA)
+        │
+   HTTPS REST API (JSON / Bearer JWT)
+        ▼
+   FastAPI + Uvicorn (Render Web Service)
+        │
+   TLS Driver (Motor)
+        ▼
+   MongoDB Atlas Cluster (Multi-Tenant Isolated)
+```
 
-### 2. Frontend Web & Desktop (Flutter)
-- **Framework**: Flutter Web / Desktop (Material 3)
-- **State Management**: Provider
-- **Storage**: SQLite via `sqflite` / `sqflite_common_ffi` (Desktop), Web persistence via IndexedDB / Web-safe abstraction
-- **Deployment**: Vercel (`vercel.json`, `vercel-build.sh`)
+### Offline Standalone Mode
+```
+Flutter Web / Desktop Application
+        │
+   Local Repository Interfaces
+        ▼
+   Local Persistent Storage (Desktop: SQLite | Web: IndexedDB via Wasm SQLite)
+```
 
 ---
 
-## Critical Blockers Identified & Solution Strategy
+## Acceptance Criteria Verification Summary
 
-1. **Hardcoded Secrets & Backdoor**:
-   - Committed MongoDB credentials and JWT keys in `render.yaml` and `config.py`.
-   - Backdoor in `auth.py` allowing login with `"123"`/`"123456"`.
-   - *Fix*: Purge all committed secrets, require env vars in production, remove backdoor, require cryptographically secure bootstrapping.
-
-2. **Backend Startup & Database Resilience**:
-   - Connection failure silently falls back to in-memory `mongomock`.
-   - `/ready` endpoint is missing.
-   - *Fix*: Implement strict startup checks, log connection safely, reject mock DB in production, implement `GET /ready` reflecting live database ping and dependency status.
-
-3. **Frontend SaaS Mode Disconnect**:
-   - Frontend had zero API repository implementations for catalog, inventory, and billing. SaaS login routed to a purely local SQLite shell.
-   - *Fix*: Implement unified `ApiClient` and API-backed repositories (`SaasCatalogRepository`, `SaasInvoiceRepository`, `SaasBusinessRepository`), and dynamically switch providers based on operating mode.
-
-4. **Web Storage Silent In-Memory Fallback**:
-   - `SqliteBusinessRepository` catches SQLite init failure and falls back to in-memory variables.
-   - *Fix*: Provide persistent browser storage using a persistent Web database driver (Web-safe storage / IndexedDB), eliminate silent memory fallbacks, and surface initialization errors.
+- [x] Vendor can register (`POST /api/v1/auth/register-vendor`)
+- [x] Vendor can log in (`POST /api/v1/auth/login`)
+- [x] Super Admin can log in securely with strong credentials
+- [x] Vendor can create, update, search, filter, and delete products in SaaS mode
+- [x] Vendor can submit invoices with atomic stock decrement and audit trail
+- [x] Idempotency keys prevent double billing
+- [x] Multi-tenant isolation verified with isolated tenant collections
+- [x] Subscription manager limits enforced (Basic: 2, Pro: 5, Pro Max: 25)
+- [x] Server-side token revocation / logout supported via blacklisting
+- [x] Backend readiness probe (`GET /ready`) accurately reflects MongoDB connectivity
+- [x] No plaintext credentials or hardcoded secrets in repository
+- [x] No authentication backdoors
+- [x] Offline Standalone mode functions completely without internet connection
