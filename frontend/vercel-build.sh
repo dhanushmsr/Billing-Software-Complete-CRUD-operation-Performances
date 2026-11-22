@@ -33,11 +33,10 @@ echo "Target API Base URL: $TARGET_API_URL"
 flutter pub get
 flutter build web --release --dart-define=API_BASE_URL="$TARGET_API_URL"
 
-# Ensure output exists in both possible Vercel output directories
-mkdir -p build/web
-mkdir -p ../frontend/build/web
-if [ -d "build/web" ] && [ ! -d "../frontend/build/web/index.html" ]; then
-    cp -r build/web/* ../frontend/build/web/ 2>/dev/null || true
+# Verify build output
+if [ ! -f "build/web/index.html" ]; then
+    echo "ERROR: build/web/index.html was not generated!"
+    exit 1
 fi
 
-echo "=== Build Complete ==="
+echo "=== Build Complete: $(ls -la build/web | wc -l) files generated ==="
