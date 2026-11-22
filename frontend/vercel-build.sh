@@ -37,12 +37,16 @@ if ! flutter pub get; then
     rm -f pubspec.lock
     flutter pub get
 fi
-flutter build web --release --dart-define=API_BASE_URL="$TARGET_API_URL"
+flutter build web --release --no-wasm-dry-run --dart-define=API_BASE_URL="$TARGET_API_URL"
 
 # Verify build output
 if [ ! -f "build/web/index.html" ]; then
     echo "ERROR: build/web/index.html was not generated!"
     exit 1
 fi
+
+# Ensure build artifacts are available in parent directory if Vercel looks from repo root
+mkdir -p ../build 2>/dev/null || true
+cp -r build/web ../build/ 2>/dev/null || true
 
 echo "=== Build Complete: $(ls -la build/web | wc -l) files generated ==="

@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io' show Platform;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import '../domain/repositories/i_business_repository.dart';
+import 'platform_info.dart';
 
 class OfflineLicenseService {
   final IBusinessRepository _businessRepo;
@@ -23,7 +23,7 @@ class OfflineLicenseService {
       }
 
       if (kIsWeb) {
-        final webSeed = 'WEB_STANDALONE_SIMULATION';
+        const webSeed = 'WEB_STANDALONE_SIMULATION';
         final hash = sha256.convert(utf8.encode(webSeed)).toString().toUpperCase();
         final chunk = hash.substring(0, 12);
         final fingerprint = 'MCH-${chunk.substring(0, 4)}-${chunk.substring(4, 8)}-${chunk.substring(8, 12)}';
@@ -31,14 +31,8 @@ class OfflineLicenseService {
         return fingerprint;
       }
 
-      // Native desktop: Derive stable machine fingerprint from OS environment
-      final envKey = Platform.environment['COMPUTERNAME'] ??
-          Platform.environment['USERDOMAIN'] ??
-          Platform.environment['USERNAME'] ??
-          Platform.localHostname;
-      final osKey = '${Platform.operatingSystem}-${Platform.operatingSystemVersion}';
-
-      final rawSeed = 'MACHINE_SEED:$envKey:$osKey';
+      // Native desktop: Derive stable machine fingerprint via conditional platform_info
+      final rawSeed = getNativeMachineSeed();
       final hash = sha256.convert(utf8.encode(rawSeed)).toString().toUpperCase();
 
       final chunk = hash.substring(0, 12);
