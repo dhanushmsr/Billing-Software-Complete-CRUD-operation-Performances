@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../core/theme/app_colors.dart';
+import '../navigation/nav_item.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/billing_provider.dart';
 import '../providers/saas_auth_provider.dart';
+import '../widgets/navigation/enterprise_sidebar.dart';
+import '../widgets/navigation/enterprise_topbar.dart';
+import '../widgets/navigation/global_search_dialog.dart';
 import 'billing_screen.dart';
 import 'inventory_screen.dart';
 import 'mode_select_screen.dart';
+import 'reports_screen.dart';
 import 'sales_screen.dart';
 import 'settings_hub_screen.dart';
+import 'staff_management_screen.dart';
+import 'vendor_overview_screen.dart';
 
 class StandaloneMainShell extends StatefulWidget {
   const StandaloneMainShell({super.key});
@@ -18,168 +26,215 @@ class StandaloneMainShell extends StatefulWidget {
 }
 
 class _StandaloneMainShellState extends State<StandaloneMainShell> {
-  int _selectedIndex = 0;
+  String _activeSection = 'overview';
+  bool _isSidebarCollapsed = false;
 
-  final List<Widget> _screens = const [
-    BillingScreen(),
-    InventoryScreen(),
-    SalesScreen(),
-    SettingsHubScreen(),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    // Default cashiers directly to billing desk, owners/managers to overview
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = context.read<SaasAuthProvider>().currentUser;
+      if (user?.role.toUpperCase() == 'CASHIER') {
+        setState(() => _activeSection = 'billing');
+      }
+    });
+  }
+
+  List<NavGroup> _buildNavGroups(bool isSaas, String role) {
+    final r = role.toUpperCase();
+    final isCashier = isSaas && (r == 'CASHIER');
+    final isOwner = !isSaas || (r == 'VENDOR_OWNER' || r == 'VENDOR_ADMIN' || r == 'OWNER' || r == 'SUPER_ADMIN');
+
+    final groups = <NavGroup>[];
+
+    // 1. Intelligence / Overview Group (Hidden for plain Cashiers)
+    if (!isCashier) {
+      groups.add(
+        const NavGroup(
+          title: 'Intelligence',
+          items: [
+            NavItem(id: 'overview', label: 'Store Overview', icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard_rounded),
+            NavItem(id: 'reports', label: 'Reports & Analytics', icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart_rounded),
+          ],
+        ),
+      );
+    }
+
+    // 2. Sales & POS Operations
+    groups.add(
+      const NavGroup(
+        title: 'Operations',
+        items: [
+          NavItem(id: 'billing', label: 'POS Billing Desk', icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale_rounded, badge: 'POS', badgeColor: AppColors.primary),
+          NavItem(id: 'sales', label: 'Sales Ledger & Invoices', icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded),
+          NavItem(id: 'inventory', label: 'Product Inventory', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded),
+        ],
+      ),
+    );
+
+    // 3. Management & Team (Only for Store Owners)
+    if (isOwner) {
+      final mgmtItems = <NavItem>[];
+      if (isSaas) {
+        mgmtItems.add(
+          const NavItem(id: 'staff', label: 'Staff & Permissions', icon: Icons.people_outline_rounded, activeIcon: Icons.people_alt_rounded),
+        );
+      }
+      mgmtItems.add(
+        const NavItem(id: 'settings', label: 'Store Settings Hub', icon: Icons.settings_outlined, activeIcon: Icons.settings_rounded),
+      );
+
+      groups.add(NavGroup(title: 'Administration', items: mgmtItems));
+    }
+
+    return groups;
+  }
+
+  Widget _buildActiveScreen() {
+    switch (_activeSection) {
+      case 'overview':
+        return VendorOverviewScreen(onNavigate: (sec) => setState(() => _activeSection = sec));
+      case 'billing':
+        return const BillingScreen();
+      case 'inventory':
+        return const InventoryScreen();
+      case 'sales':
+        return const SalesScreen();
+      case 'reports':
+        return const ReportsScreen();
+      case 'staff':
+        return const StaffManagementScreen();
+      case 'settings':
+        return const SettingsHubScreen();
+      default:
+        return const BillingScreen();
+    }
+  }
+
+  String _getPageTitle() {
+    switch (_activeSection) {
+      case 'overview':
+        return 'Executive Overview';
+      case 'billing':
+        return 'POS Billing & Quick Checkout';
+      case 'inventory':
+        return 'Catalogue & Stock Management';
+      case 'sales':
+        return 'Sales History & Invoices';
+      case 'reports':
+        return 'Business Reports & Analytics';
+      case 'staff':
+        return 'Team Members & Seat Quota';
+      case 'settings':
+        return 'Store Settings Hub';
+      default:
+        return 'Universal Billing';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppStateProvider>();
     final saasAuth = context.watch<SaasAuthProvider>();
     final isSaas = appState.appMode == AppMode.onlineSaas;
+    final user = saasAuth.currentUser;
     final business = appState.businessProfile;
+    final role = isSaas ? (user?.role ?? 'CASHIER') : 'LOCAL_ADMIN';
+
+    final navGroups = _buildNavGroups(isSaas, role);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        titleSpacing: 20,
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F172A),
-                borderRadius: BorderRadius.circular(10),
+      backgroundColor: AppColors.slate50,
+      drawer: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 800) {
+            return Drawer(
+              backgroundColor: AppColors.slate900,
+              child: EnterpriseSidebar(
+                groups: navGroups,
+                activeItemId: _activeSection,
+                onItemSelected: (id) {
+                  setState(() => _activeSection = id);
+                  Navigator.pop(context);
+                },
+                isCollapsed: false,
+                onToggleCollapse: () {},
+                brandTitle: business?.name ?? 'UNIVERSAL BILLING',
+                subtitle: isSaas ? 'SaaS Multi-Tenant Cloud' : 'Offline Standalone',
+                userName: user?.fullName ?? business?.name ?? 'Store User',
+                userRole: role,
+                onLogout: () => _confirmLogout(context),
               ),
-              child: const Row(
-                children: [
-                  Icon(Icons.point_of_sale_rounded, color: Colors.white, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    'SMARTBILL',
-                    style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 13, letterSpacing: 0.8),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 14),
-            Text(
-              business?.name ?? 'Universal Billing',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Color(0xFF0F172A)),
-            ),
-          ],
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: isSaas ? const Color(0xFFEEF2FF) : const Color(0xFFECFDF5),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: isSaas ? const Color(0xFFC7D2FE) : const Color(0xFFA7F3D0)),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  isSaas ? Icons.cloud_done_rounded : Icons.wifi_off_rounded,
-                  size: 14,
-                  color: isSaas ? const Color(0xFF4F46E5) : const Color(0xFF059669),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  isSaas ? 'ONLINE SAAS • ${saasAuth.currentUser?.role ?? "CLOUD"}' : 'OFFLINE STANDALONE • LOCAL',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                    color: isSaas ? const Color(0xFF4F46E5) : const Color(0xFF059669),
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: 'Logout & Wipe Session',
-            icon: const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
-            onPressed: () => _confirmLogout(context),
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: Color(0xFFE2E8F0)),
-        ),
+            );
+          }
+          return const SizedBox.shrink();
+        },
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 800;
 
-          if (isWide) {
-            return Row(
-              children: [
-                NavigationRail(
-                  selectedIndex: _selectedIndex,
-                  onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
-                  labelType: NavigationRailLabelType.all,
-                  backgroundColor: Colors.white,
-                  selectedIconTheme: const IconThemeData(color: Color(0xFF0F172A)),
-                  unselectedIconTheme: const IconThemeData(color: Color(0xFF94A3B8)),
-                  selectedLabelTextStyle: const TextStyle(
-                    color: Color(0xFF0F172A),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 11,
-                  ),
-                  unselectedLabelTextStyle: const TextStyle(
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
-                  ),
-                  destinations: const [
-                    NavigationRailDestination(
-                      icon: Icon(Icons.receipt_long_outlined),
-                      selectedIcon: Icon(Icons.receipt_long_rounded),
-                      label: Text('Billing Desk'),
+          return Row(
+            children: [
+              if (isWide)
+                EnterpriseSidebar(
+                  groups: navGroups,
+                  activeItemId: _activeSection,
+                  onItemSelected: (id) => setState(() => _activeSection = id),
+                  isCollapsed: _isSidebarCollapsed,
+                  onToggleCollapse: () => setState(() => _isSidebarCollapsed = !_isSidebarCollapsed),
+                  brandTitle: business?.name ?? 'UNIVERSAL BILLING',
+                  subtitle: isSaas ? 'SaaS Multi-Tenant Cloud' : 'Offline Standalone',
+                  userName: user?.fullName ?? business?.name ?? 'Store User',
+                  userRole: role,
+                  onLogout: () => _confirmLogout(context),
+                ),
+              Expanded(
+                child: Column(
+                  children: [
+                    EnterpriseTopbar(
+                      pageTitle: _getPageTitle(),
+                      breadcrumbs: [
+                        business?.name ?? 'Store',
+                        isSaas ? 'Cloud SaaS' : 'Standalone',
+                        _getPageTitle(),
+                      ],
+                      onToggleSidebar: () {
+                        if (isWide) {
+                          setState(() => _isSidebarCollapsed = !_isSidebarCollapsed);
+                        } else {
+                          Scaffold.of(context).openDrawer();
+                        }
+                      },
+                      onSearchTriggered: () => _openSearchDialog(context),
+                      modeLabel: isSaas ? 'ONLINE SAAS • $role' : 'OFFLINE STANDALONE • LOCAL',
+                      isOnline: isSaas,
+                      quickAction: _activeSection != 'billing'
+                          ? FilledButton.icon(
+                              onPressed: () => setState(() => _activeSection = 'billing'),
+                              icon: const Icon(Icons.point_of_sale_rounded, size: 16),
+                              label: const Text('+ Quick POS Sale'),
+                            )
+                          : null,
                     ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.inventory_2_outlined),
-                      selectedIcon: Icon(Icons.inventory_2_rounded),
-                      label: Text('Products'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.analytics_outlined),
-                      selectedIcon: Icon(Icons.analytics_rounded),
-                      label: Text('Sales Ledger'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.settings_outlined),
-                      selectedIcon: Icon(Icons.settings_rounded),
-                      label: Text('Settings'),
-                    ),
+                    Expanded(child: _buildActiveScreen()),
                   ],
                 ),
-                const VerticalDivider(width: 1, color: Color(0xFFE2E8F0)),
-                Expanded(child: _screens[_selectedIndex]),
-              ],
-            );
-          } else {
-            return _screens[_selectedIndex];
-          }
+              ),
+            ],
+          );
         },
       ),
-      bottomNavigationBar: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 800) {
-            return NavigationBar(
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
-              backgroundColor: Colors.white,
-              indicatorColor: const Color(0xFFEEF2FF),
-              destinations: const [
-                NavigationDestination(icon: Icon(Icons.receipt_long_rounded), label: 'Billing'),
-                NavigationDestination(icon: Icon(Icons.inventory_2_rounded), label: 'Products'),
-                NavigationDestination(icon: Icon(Icons.analytics_rounded), label: 'Sales'),
-                NavigationDestination(icon: Icon(Icons.settings_rounded), label: 'Settings'),
-              ],
-            );
-          }
-          return const SizedBox.shrink();
+    );
+  }
+
+  void _openSearchDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => GlobalSearchDialog(
+        onNavigate: (routeId) {
+          setState(() => _activeSection = routeId);
         },
       ),
     );
@@ -189,59 +244,37 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
-            Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
-            SizedBox(width: 12),
-            Text('Sign Out & Clear Session', style: TextStyle(fontWeight: FontWeight.bold)),
+            Icon(Icons.logout_rounded, color: AppColors.danger, size: 22),
+            SizedBox(width: 10),
+            Text('Sign Out & Clear Session', style: AppTypography.h2),
           ],
         ),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Are you sure you want to sign out?',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
-            SizedBox(height: 8),
-            Text(
-              'This will terminate your server-side session, revoke your active access token, and completely wipe cached authentication tokens and local user storage.',
-              style: TextStyle(fontSize: 13, color: Colors.black87, height: 1.4),
-            ),
-          ],
+        content: const Text(
+          'This will revoke your active authentication token, wipe local cached session credentials, and safely return to the mode selection screen.',
+          style: AppTypography.bodyRegular,
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Logout & Wipe Storage'),
+            child: const Text('Sign Out & Wipe'),
           ),
         ],
       ),
     );
 
     if (confirm == true && context.mounted) {
-      // 1. Invalidate session on server and wipe local token storage
       final saasAuth = context.read<SaasAuthProvider>();
       await saasAuth.logout();
-
-      // 2. Clear in-memory cart
       context.read<BillingProvider>().clearCart();
-
-      // 3. Reset app mode in AppStateProvider
       final appState = context.read<AppStateProvider>();
       await appState.selectMode(AppMode.notConfigured);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Session terminated and local storage cleared successfully.'),
-            backgroundColor: Color(0xFF0F172A),
-          ),
-        );
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const ModeSelectScreen()),
           (route) => false,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/constants.dart';
 import 'core/database/database_helper.dart';
+import 'core/theme/app_theme.dart';
 import 'data/repositories/coordinator/repository_coordinator.dart';
 import 'data/repositories/local/sqlite_backup_repository.dart';
 import 'data/repositories/local/sqlite_business_repository.dart';
@@ -20,6 +21,7 @@ import 'presentation/providers/catalog_provider.dart';
 import 'presentation/providers/sales_provider.dart';
 import 'presentation/providers/saas_auth_provider.dart';
 import 'services/api_client.dart';
+import 'services/reports_service.dart';
 import 'services/saas_auth_service.dart';
 import 'services/offline_license_service.dart';
 import 'presentation/screens/mode_select_screen.dart';
@@ -69,6 +71,13 @@ void main() async {
 
   appStateProvider = AppStateProvider(dynamicBusinessRepo);
 
+  final reportsService = ReportsService(
+    apiClient: apiClient,
+    invoiceRepo: dynamicInvoiceRepo,
+    catalogRepo: dynamicCatalogRepo,
+    isOnline: () => appStateProvider.appMode == AppMode.onlineSaas,
+  );
+
   runApp(
     MultiProvider(
       providers: [
@@ -79,6 +88,7 @@ void main() async {
         Provider<IBackupRepository>.value(value: backupRepo),
         Provider<SaasAuthService>.value(value: saasAuthService),
         Provider<OfflineLicenseService>.value(value: licenseService),
+        Provider<ReportsService>.value(value: reportsService),
         ChangeNotifierProvider.value(value: appStateProvider..initialize()),
         ChangeNotifierProvider(create: (_) => SaasAuthProvider(saasAuthService)..checkExistingSession()),
         ChangeNotifierProvider(create: (_) => CatalogProvider(dynamicCatalogRepo)..loadCatalog()),
@@ -98,29 +108,9 @@ class UniversalBillingApp extends StatelessWidget {
     return MaterialApp(
       title: 'SmartBill Pro - Universal Billing',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF4F46E5),
-          primary: const Color(0xFF0F172A),
-          secondary: const Color(0xFF4F46E5),
-        ),
-        fontFamily: 'Segoe UI',
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: const Color(0xFFF8FAFC),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0xFF4F46E5), width: 1.5),
-          ),
-        ),
-      ),
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.light,
       home: const RootGatekeeper(),
     );
   }

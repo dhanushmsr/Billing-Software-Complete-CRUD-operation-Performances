@@ -15,6 +15,7 @@ class SaasLoginScreen extends StatefulWidget {
 class _SaasLoginScreenState extends State<SaasLoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _isRegistering = false;
+  bool _obscurePassword = true;
 
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
@@ -218,11 +219,15 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                       const SizedBox(height: 14),
                       TextFormField(
                         controller: _passwordCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(
+                        obscureText: _obscurePassword,
+                        decoration: InputDecoration(
                           labelText: 'Password',
-                          prefixIcon: Icon(Icons.lock_outline_rounded),
-                          border: OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.lock_outline_rounded),
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
+                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          ),
+                          border: const OutlineInputBorder(),
                         ),
                         validator: (v) {
                           if (v == null || v.isEmpty) {

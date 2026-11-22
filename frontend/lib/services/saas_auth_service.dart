@@ -303,6 +303,11 @@ class SaasAuthService {
     return [];
   }
 
+  Future<Map<String, dynamic>> createPlan(Map<String, dynamic> planData) async {
+    final res = await apiClient.post('/super-admin/plans', body: planData);
+    return res as Map<String, dynamic>;
+  }
+
   Future<void> updatePlan(String planId, Map<String, dynamic> updateData) async {
     await apiClient.put('/super-admin/plans/$planId', body: updateData);
   }
