@@ -1,4 +1,5 @@
-from typing import Optional
+import os
+from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,19 +9,16 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     API_V1_STR: str = "/api/v1"
 
-    # Security: 256-bit cryptographic secret key
-    SECRET_KEY: str = "56ec94523343e9926d32d5dbb0c98974f8aeb35d3aacbf84b66624f9d589413f"
+    # Security: 256-bit cryptographic secret key (>= 32 chars)
+    SECRET_KEY: str = "dev_secret_key_universal_billing_platform_minimum_32_bytes"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     ALGORITHM: str = "HS256"
 
-    @property
-    def effective_secret_key(self) -> str:
-        if not self.SECRET_KEY or not str(self.SECRET_KEY).strip():
-            return "56ec94523343e9926d32d5dbb0c98974f8aeb35d3aacbf84b66624f9d589413f"
-        return str(self.SECRET_KEY).strip()
+    # CORS configuration
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5000,http://localhost:8080,http://127.0.0.1:3000,http://127.0.0.1:8080"
 
-    # MongoDB Atlas (default points directly to cluster)
-    MONGODB_URL: str = "mongodb+srv://dhanushm2k4_db_user:JS7TFTFckYaZGqCm@builling.g98xemt.mongodb.net/?retryWrites=true&w=majority"
+    # MongoDB Atlas Database URI (configured via MONGODB_URL in production)
+    MONGODB_URL: str = "mongodb://localhost:27017"
     MONGODB_DB_NAME: str = "universal_billing_saas"
 
     # Payment Gateway - Razorpay
@@ -29,11 +27,31 @@ class Settings(BaseSettings):
     RAZORPAY_WEBHOOK_SECRET: str = "placeholder_webhook_secret"
 
     # Offline Standalone One-Time Activation Master Secret
-    LICENSE_MASTER_SECRET: str = "SBILL_OFFLINE_AIRGAP_MASTER_KEY_2026_SECURE"
+    LICENSE_MASTER_SECRET: str = "DEV_AIRGAP_MASTER_KEY_32_BYTES_MIN"
 
     # Super Admin Bootstrap (created if none exists)
-    SUPER_ADMIN_EMAIL: str = "dhanush@universalbilling.io"
-    SUPER_ADMIN_PASSWORD: str = "123"
+    SUPER_ADMIN_EMAIL: str = "admin@universalbilling.io"
+    SUPER_ADMIN_PASSWORD: str = "AdminDevSecure#2026"
+
+    @property
+    def effective_secret_key(self) -> str:
+        key = str(self.SECRET_KEY).strip() if self.SECRET_KEY else ""
+        if len(key.encode("utf-8")) < 32:
+            if self.is_production:
+                raise ValueError("SECRET_KEY must be at least 32 characters (256 bits) in production!")
+            # In development/test, ensure at least 32 bytes to satisfy RFC 7518
+            return (key + "_dev_key_padded_to_at_least_32_bytes_sha256")[:64]
+        return key
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENV.strip().lower() == "production"
+
+    @property
+    def parsed_allowed_origins(self) -> List[str]:
+        raw = self.ALLOWED_ORIGINS or ""
+        origins = [o.strip() for o in raw.split(",") if o.strip()]
+        return origins if origins else ["*"]
 
     model_config = SettingsConfigDict(
         env_file=".env",

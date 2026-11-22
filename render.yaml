@@ -15,14 +15,16 @@ services:
       - key: DEBUG
         value: "false"
       - key: MONGODB_URL
-        value: mongodb+srv://dhanushm2k4_db_user:JS7TFTFckYaZGqCm@builling.g98xemt.mongodb.net/?retryWrites=true&w=majority
+        sync: false
       - key: MONGODB_DB_NAME
         value: universal_billing_saas
       - key: SECRET_KEY
-        value: 56ec94523343e9926d32d5dbb0c98974f8aeb35d3aacbf84b66624f9d589413f
+        generateValue: true
       - key: LICENSE_MASTER_SECRET
-        value: SBILL_OFFLINE_AIRGAP_MASTER_KEY_2026_SECURE
+        generateValue: true
       - key: SUPER_ADMIN_EMAIL
-        value: dhanush@universalbilling.io
+        sync: false
       - key: SUPER_ADMIN_PASSWORD
-        value: "123"
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

@@ -55,12 +55,13 @@ This guide provides exact, step-by-step instructions to deploy the **Universal B
 | `PYTHON_VERSION` | `3.12.7` | Python runtime version |
 | `ENV` | `production` | Environment mode |
 | `DEBUG` | `false` | Disable debug mode in production |
-| `MONGODB_URL` | `mongodb+srv://dhanushm2k4_db_user:JS7TFTFckYaZGqCm@builling.g98xemt.mongodb.net/?retryWrites=true&w=majority` | Atlas MongoDB connection string |
+| `MONGODB_URL` | `mongodb+srv://<username>:<password>@cluster.mongodb.net/?retryWrites=true&w=majority` | Atlas MongoDB connection string |
 | `MONGODB_DB_NAME` | `universal_billing_saas` | Target database name |
 | `SECRET_KEY` | `REPLACE_WITH_A_LONG_RANDOM_SECRET_KEY_MIN_32_CHARS` | JWT encryption secret |
-| `SUPER_ADMIN_EMAIL` | `dhanush@universalbilling.io` | Super Admin primary email |
-| `SUPER_ADMIN_PASSWORD` | `123` | Super Admin password |
-| `LICENSE_MASTER_SECRET` | `SBILL_OFFLINE_AIRGAP_MASTER_KEY_2026_SECURE` | Offline machine-binding key generator secret |
+| `SUPER_ADMIN_EMAIL` | `admin@yourdomain.com` | Super Admin primary email |
+| `SUPER_ADMIN_PASSWORD` | `GENERATE_STRONG_RANDOM_PASSWORD` | Super Admin password |
+| `LICENSE_MASTER_SECRET` | `GENERATE_SECURE_256BIT_SECRET` | Offline machine-binding key generator secret |
+| `ALLOWED_ORIGINS` | `https://your-frontend.vercel.app` | Allowed CORS origins (comma-separated) |
 | `RAZORPAY_KEY_ID` | `rzp_test_placeholder_key` | Razorpay Key ID |
 | `RAZORPAY_KEY_SECRET` | `placeholder_secret_never_commit` | Razorpay Key Secret |
 | `RAZORPAY_WEBHOOK_SECRET` | `placeholder_webhook_secret` | Webhook verification secret |

@@ -1,4 +1,5 @@
-from typing import Optional, Any
+from typing import Optional, Any, Dict
+import time
 import certifi
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from pymongo import ASCENDING, IndexModel
@@ -8,7 +9,10 @@ from app.core.config import settings
 class MongoDBManager:
     client: Optional[Any] = None
     db: Optional[Any] = None
+    is_connected: bool = False
     is_fallback: bool = False
+    last_error: Optional[str] = None
+    last_ping_latency_ms: float = 0.0
 
 
 db_manager = MongoDBManager()
@@ -22,38 +26,92 @@ async def get_database() -> AsyncIOMotorDatabase:
 
 
 async def connect_to_mongo(uri: Optional[str] = None, db_name: Optional[str] = None):
-    """Initializes MongoDB connection with CA certs, falling back to in-memory if cluster unreachable."""
+    """
+    Initializes MongoDB connection.
+    In PRODUCTION: Must connect to verified MongoDB instance and create indexes. Failure aborts startup.
+    In DEV/TEST: Falls back to MongoMock only if MongoDB is unavailable and not in production.
+    """
     connection_uri = uri or settings.MONGODB_URL
     database_name = db_name or settings.MONGODB_DB_NAME
 
+    if settings.is_production:
+        if not connection_uri or connection_uri == "mongodb://localhost:27017":
+            db_manager.last_error = "MONGODB_URL environment variable is required in production."
+            raise RuntimeError(db_manager.last_error)
+
     try:
+        start_time = time.time()
         client = AsyncIOMotorClient(
             connection_uri,
-            tlsCAFile=certifi.where(),
-            serverSelectionTimeoutMS=3000,
-            connectTimeoutMS=3000,
+            tlsCAFile=certifi.where() if "mongodb+srv" in connection_uri else None,
+            serverSelectionTimeoutMS=5000,
+            connectTimeoutMS=5000,
         )
         # Test cluster reachable
         await client.admin.command("ping")
+        db_manager.last_ping_latency_ms = (time.time() - start_time) * 1000
         db_manager.client = client
         db_manager.db = client[database_name]
+        db_manager.is_connected = True
         db_manager.is_fallback = False
+        db_manager.last_error = None
         await create_indexes(db_manager.db)
-        print(f"Connected to MongoDB Atlas cluster ({database_name}) successfully.")
+        print(f"Connected to MongoDB database ({database_name}) successfully.")
     except Exception as e:
-        print(f"Atlas unavailable ({e}). Initializing in-memory database fallback.")
+        err_msg = f"{type(e).__name__}: {str(e)}"
+        db_manager.last_error = err_msg
+        db_manager.is_connected = False
+        print(f"MongoDB connection failed: {type(e).__name__}")
+
+        if settings.is_production:
+            # Never fallback silently to in-memory mock in production!
+            raise RuntimeError(f"Critical production MongoDB connection failure: {type(e).__name__}") from e
+
+        # In dev or testing, explicit mock fallback is allowed
+        print("Initializing development in-memory mock database fallback.")
         try:
             from mongomock_motor import AsyncMongoMockClient
-            from app.db.init_db import init_default_data
             mock_client = AsyncMongoMockClient()
             db_manager.client = mock_client
             db_manager.db = mock_client[database_name]
+            db_manager.is_connected = True
             db_manager.is_fallback = True
             await create_indexes(db_manager.db)
-            await init_default_data(db_manager.db)
-            print("In-memory fallback database ready with seeded demo and super admin data.")
+            print("Development in-memory fallback database initialized.")
         except Exception as fallback_err:
-            print(f"Fallback init error: {fallback_err}")
+            db_manager.last_error = str(fallback_err)
+            raise fallback_err
+
+
+async def check_mongo_health() -> Dict[str, Any]:
+    """Probes the live status of the database connection."""
+    if not db_manager.client or db_manager.db is None:
+        return {
+            "connected": False,
+            "is_fallback": False,
+            "latency_ms": 0.0,
+            "error": db_manager.last_error or "Not connected",
+        }
+
+    try:
+        start_time = time.time()
+        if hasattr(db_manager.client, "admin"):
+            await db_manager.client.admin.command("ping")
+        latency = (time.time() - start_time) * 1000
+        db_manager.last_ping_latency_ms = latency
+        return {
+            "connected": True,
+            "is_fallback": db_manager.is_fallback,
+            "latency_ms": round(latency, 2),
+            "error": None,
+        }
+    except Exception as e:
+        return {
+            "connected": False,
+            "is_fallback": db_manager.is_fallback,
+            "latency_ms": 0.0,
+            "error": f"{type(e).__name__}: {str(e)}",
+        }
 
 
 async def close_mongo_connection():
@@ -62,6 +120,7 @@ async def close_mongo_connection():
         db_manager.client.close()
         db_manager.client = None
         db_manager.db = None
+        db_manager.is_connected = False
 
 
 async def create_indexes(db: AsyncIOMotorDatabase):
@@ -135,5 +194,5 @@ async def create_indexes(db: AsyncIOMotorDatabase):
             IndexModel([("tenant_id", ASCENDING), ("created_at", ASCENDING)]),
         ])
     except Exception as e:
-        # For mock databases during testing, index creation warnings are non-fatal
-        pass
+        # Non-fatal if index creation in mock/development triggers known mock limitations
+        print(f"Index creation note: {type(e).__name__}")
