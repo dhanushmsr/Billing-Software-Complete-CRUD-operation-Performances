@@ -56,7 +56,9 @@ class SaasAuthService {
   String get baseUrl => apiClient.baseUrl;
 
   void updateBaseUrl(String newUrl) {
-    apiClient.updateBaseUrl(newUrl);
+    if (newUrl.trim().isNotEmpty && !newUrl.contains('universal-billing-api')) {
+      apiClient.updateBaseUrl(newUrl);
+    }
   }
 
   /// Logs in via FastAPI backend and saves token and user profile locally.

@@ -25,7 +25,12 @@ flutter --version
 flutter config --no-analytics
 flutter config --enable-web
 
-TARGET_API_URL="${API_BASE_URL:-https://billing-software-complete-crud-operation.onrender.com/api/v1}"
+# Ensure TARGET_API_URL always points to the active cloud service even if Vercel dashboard has stale/invalid env var
+if [ -z "$API_BASE_URL" ] || [[ "$API_BASE_URL" == *"universal-billing-api"* ]]; then
+    TARGET_API_URL="https://billing-software-complete-crud-operation.onrender.com/api/v1"
+else
+    TARGET_API_URL="$API_BASE_URL"
+fi
 
 echo "=== Building Flutter Web Application ==="
 echo "Target API Base URL: $TARGET_API_URL"

@@ -14,10 +14,20 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  static const String defaultApiUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://billing-software-complete-crud-operation.onrender.com/api/v1',
-  );
+  static const String liveProductionUrl =
+      'https://billing-software-complete-crud-operation.onrender.com/api/v1';
+
+  static String resolveDefaultApiUrl() {
+    const fromEnv = String.fromEnvironment('API_BASE_URL');
+    if (fromEnv.isNotEmpty &&
+        !fromEnv.contains('universal-billing-api') &&
+        fromEnv.startsWith('http')) {
+      return fromEnv;
+    }
+    return liveProductionUrl;
+  }
+
+  static const String defaultApiUrl = liveProductionUrl;
 
   String baseUrl;
   String? _authToken;
@@ -26,7 +36,11 @@ class ApiClient {
   ApiClient({
     String? baseUrl,
     http.Client? httpClient,
-  })  : baseUrl = baseUrl ?? defaultApiUrl,
+  })  : baseUrl = (baseUrl != null &&
+                baseUrl.trim().isNotEmpty &&
+                !baseUrl.contains('universal-billing-api'))
+            ? baseUrl.trim()
+            : resolveDefaultApiUrl(),
         _httpClient = httpClient ?? http.Client();
 
   void setAuthToken(String? token) {
@@ -36,7 +50,7 @@ class ApiClient {
   String? get authToken => _authToken;
 
   void updateBaseUrl(String newUrl) {
-    if (newUrl.trim().isNotEmpty) {
+    if (newUrl.trim().isNotEmpty && !newUrl.contains('universal-billing-api')) {
       baseUrl = newUrl.trim();
     }
   }
