@@ -47,7 +47,12 @@ class SaasAuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = e.toString().replaceAll('Exception: ', '');
+      final msg = e.toString().replaceAll('Exception: ', '').trim();
+      if (msg.contains('Failed to fetch') || msg.contains('ClientException')) {
+        _errorMessage = 'Unable to reach backend API. Please check your internet connection or server availability.';
+      } else {
+        _errorMessage = msg;
+      }
       _isLoading = false;
       notifyListeners();
       return false;
@@ -84,7 +89,12 @@ class SaasAuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      _errorMessage = e.toString().replaceAll('Exception: ', '');
+      final msg = e.toString().replaceAll('Exception: ', '').trim();
+      if (msg.contains('Failed to fetch') || msg.contains('ClientException')) {
+        _errorMessage = 'Unable to reach backend API. Please check your internet connection or server availability.';
+      } else {
+        _errorMessage = msg;
+      }
       _isLoading = false;
       notifyListeners();
       return false;

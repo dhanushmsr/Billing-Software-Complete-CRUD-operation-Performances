@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
-import '../../services/saas_auth_service.dart';
 import '../providers/app_state_provider.dart';
+import '../providers/catalog_provider.dart';
 import '../providers/saas_auth_provider.dart';
 import 'mode_select_screen.dart';
 import 'standalone_main_shell.dart';

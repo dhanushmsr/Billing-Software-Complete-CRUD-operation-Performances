@@ -15,7 +15,12 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
 
     # CORS configuration
-    ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5000,http://localhost:8080,http://127.0.0.1:3000,http://127.0.0.1:8080"
+    ALLOWED_ORIGINS: str = (
+        "http://localhost:3000,http://localhost:5000,http://localhost:8080,"
+        "http://127.0.0.1:3000,http://127.0.0.1:8080,"
+        "https://billing-software-complete-crud-oper.vercel.app,"
+        "https://billing-software-complete-crud-operation.vercel.app"
+    )
 
     # MongoDB Atlas Database URI (configured via MONGODB_URL in production)
     MONGODB_URL: str = "mongodb://localhost:27017"
@@ -27,7 +32,7 @@ class Settings(BaseSettings):
     RAZORPAY_WEBHOOK_SECRET: str = "placeholder_webhook_secret"
 
     # Offline Standalone One-Time Activation Master Secret
-    LICENSE_MASTER_SECRET: str = "DEV_AIRGAP_MASTER_KEY_32_BYTES_MIN"
+    LICENSE_MASTER_SECRET: str = "SBILL_OFFLINE_AIRGAP_MASTER_KEY_2026_SECURE"
 
     # Super Admin Bootstrap (created if none exists)
     SUPER_ADMIN_EMAIL: str = "admin@universalbilling.io"
@@ -51,6 +56,14 @@ class Settings(BaseSettings):
     def parsed_allowed_origins(self) -> List[str]:
         raw = self.ALLOWED_ORIGINS or ""
         origins = [o.strip() for o in raw.split(",") if o.strip()]
+        # Always guarantee Vercel production and staging domains are recognized
+        guaranteed = [
+            "https://billing-software-complete-crud-oper.vercel.app",
+            "https://billing-software-complete-crud-operation.vercel.app",
+        ]
+        for g in guaranteed:
+            if g not in origins and "*" not in origins:
+                origins.append(g)
         return origins if origins else ["*"]
 
     model_config = SettingsConfigDict(

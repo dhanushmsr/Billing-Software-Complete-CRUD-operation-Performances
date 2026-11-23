@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_typography.dart';
 import '../navigation/nav_item.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/billing_provider.dart';
@@ -102,7 +103,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
       case 'sales':
         return const SalesScreen();
       case 'reports':
-        return ReportsScreen(onBack: () => setState(() => _activeSection = homeSection));
+        return ReportsScreen(onBack: () => setState(() => _activeSection = 'overview'));
       case 'staff':
         return const StaffManagementScreen();
       case 'settings':
@@ -250,14 +251,14 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.logout_rounded, color: AppColors.danger, size: 22),
-            SizedBox(width: 10),
+            const Icon(Icons.logout_rounded, color: AppColors.danger, size: 22),
+            const SizedBox(width: 10),
             Text('Sign Out & Clear Session', style: AppTypography.h2),
           ],
         ),
-        content: const Text(
+        content: Text(
           'This will revoke your active authentication token, wipe local cached session credentials, and safely return to the mode selection screen.',
           style: AppTypography.bodyRegular,
         ),

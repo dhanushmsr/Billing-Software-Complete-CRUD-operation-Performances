@@ -62,15 +62,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     // Verify Title & Tabs
-    expect(find.text('Super Admin Platform Control Plane'), findsOneWidget);
-    expect(find.text('Offline .exe Licenses'), findsOneWidget);
-    expect(find.text('Vendors'), findsOneWidget);
+    expect(find.text('SUPER ADMIN CONTROL'), findsOneWidget);
+    expect(find.text('Offline Licenses'), findsOneWidget);
+    expect(find.text('Vendors & Tenants'), findsOneWidget);
     expect(find.text('Plans & Pricing'), findsOneWidget);
     expect(find.text('Platform Analytics'), findsOneWidget);
 
+    // Switch to Offline Licenses tab
+    await tester.tap(find.text('Offline Licenses'));
+    await tester.pump();
+
     // Verify License Generator Form
-    expect(find.text('Generate Machine-Bound One-Time License Key'), findsOneWidget);
-    expect(find.text('Generate Activation Code'), findsOneWidget);
+    expect(find.text('Generate Standalone License Key'), findsOneWidget);
+    expect(find.text('Generate & Sign Key'), findsOneWidget);
     expect(find.byType(TextField), findsWidgets);
   });
 }

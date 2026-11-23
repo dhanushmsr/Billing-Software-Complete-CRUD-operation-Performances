@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../services/io_utils.dart';
 import '../../services/offline_license_service.dart';
 import '../../services/saas_auth_service.dart';
 import '../providers/app_state_provider.dart';
+import '../providers/catalog_provider.dart';
 import 'offline_activation_screen.dart';
 import 'offline_setup_screen.dart';
 import 'saas_login_screen.dart';
@@ -163,11 +165,17 @@ class ModeSelectScreen extends StatelessWidget {
                                       if (!formKey.currentState!.validate()) return;
                                       setModalState(() => isSubmitting = true);
 
-                                      await context.read<SaasAuthService>().requestOfflineDownload(
+                                      final result = await context.read<SaasAuthService>().requestOfflineDownload(
                                             businessName: bizCtrl.text.trim(),
                                             email: emailCtrl.text.trim(),
                                             phone: phoneCtrl.text.trim(),
                                           );
+
+                                      final downloadUrl = result['download_url'] as String? ??
+                                          'https://github.com/dhanushmsr/Billing-Software-Complete-CRUD-operation-Performances/releases/download/v1.0.0/UniversalBilling-Standalone-Windows.exe';
+
+                                      // Trigger browser binary download
+                                      triggerDownloadOrOpenUrl(downloadUrl, filename: 'UniversalBilling-Standalone-Windows.exe');
 
                                       if (!context.mounted) return;
                                       Navigator.pop(dialogCtx);

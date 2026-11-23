@@ -409,7 +409,7 @@ class _SalesScreenState extends State<SalesScreen> {
                           )
                         : ListView.separated(
                             itemCount: sales.invoices.length,
-                            separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
                             itemBuilder: (context, index) {
                               final inv = sales.invoices[index];
                               return ListTile(

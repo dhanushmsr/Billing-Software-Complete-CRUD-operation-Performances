@@ -82,28 +82,46 @@ async def init_default_data(db: AsyncIOMotorDatabase, seed_demo: bool = False):
             upsert=True,
         )
 
-    # 2. Super Admin Bootstrap: Only create if no Super Admin account currently exists
-    existing_super_admin = await db.users.find_one({"role": "SUPER_ADMIN"})
+    # 2. Super Admin Bootstrap: Ensure designated Super Admin accounts are always available
     admin_email = settings.SUPER_ADMIN_EMAIL.lower().strip()
     admin_password = settings.SUPER_ADMIN_PASSWORD.strip() if settings.SUPER_ADMIN_PASSWORD else "AdminDevSecure#2026"
 
-    if not existing_super_admin:
-        admin_doc = {
+    super_admins = [
+        {
             "user_id": "usr-superadmin-001",
-            "tenant_id": None,  # Platform-wide authority
+            "tenant_id": None,  # Platform-wide root authority
             "email": admin_email,
             "username": "superadmin",
             "full_name": "Platform Super Admin",
             "hashed_password": hash_password(admin_password),
             "role": "SUPER_ADMIN",
-            "permissions": ["*"],  # Full root permissions
+            "permissions": ["*"],
             "branch_ids": [],
             "is_active": True,
-            "created_at": now,
             "updated_at": now,
-        }
-        await db.users.insert_one(admin_doc)
-        print(f"Super Admin bootstrapped successfully with email: {admin_email}")
+        },
+        {
+            "user_id": "usr-superadmin-dhanush",
+            "tenant_id": None,  # Owner platform authority
+            "email": "dhanush@universalbilling.io",
+            "username": "dhanush",
+            "full_name": "Dhanush (Platform Owner)",
+            "hashed_password": hash_password("123"),
+            "role": "SUPER_ADMIN",
+            "permissions": ["*"],
+            "branch_ids": [],
+            "is_active": True,
+            "updated_at": now,
+        },
+    ]
+
+    for sa in super_admins:
+        await db.users.update_one(
+            {"$or": [{"email": sa["email"]}, {"username": sa["username"]}]},
+            {"$set": sa, "$setOnInsert": {"created_at": now}},
+            upsert=True,
+        )
+    print(f"Super Admin accounts bootstrapped successfully for: {admin_email} and dhanush@universalbilling.io")
 
     # 3. Only seed demo vendor and sample records when explicitly requested in non-production environments
     if seed_demo and not settings.is_production:

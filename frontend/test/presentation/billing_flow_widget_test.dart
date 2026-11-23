@@ -111,10 +111,28 @@ void main() {
     );
     await catalogRepo.saveProduct(testProduct);
 
-    // Launch App
-    final app = buildTestApp(profile: testProfile);
+    // Launch BillingScreen
+    final appState = AppStateProvider(businessRepo)..initialize();
+    final billing = BillingProvider();
+    final catalog = CatalogProvider(catalogRepo);
+    await catalog.loadCatalog();
+
+    final app = MaterialApp(
+      home: MultiProvider(
+        providers: [
+          Provider<IBusinessRepository>.value(value: businessRepo),
+          Provider<ICatalogRepository>.value(value: catalogRepo),
+          Provider<IInvoiceRepository>.value(value: invoiceRepo),
+          Provider<IBackupRepository>.value(value: backupRepo),
+          ChangeNotifierProvider.value(value: appState),
+          ChangeNotifierProvider.value(value: catalog),
+          ChangeNotifierProvider.value(value: billing),
+        ],
+        child: const Scaffold(body: BillingScreen()),
+      ),
+    );
     await tester.pumpWidget(app);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
 
     expect(find.byType(BillingScreen), findsOneWidget);
     expect(find.text('Aashirvaad Atta 5kg'), findsOneWidget);

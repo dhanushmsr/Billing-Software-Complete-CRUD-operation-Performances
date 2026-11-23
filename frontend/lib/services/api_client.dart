@@ -172,6 +172,10 @@ class ApiClient {
   Never _handleNetworkError(dynamic e, String method, String path) {
     if (e is ApiException) throw e;
     debugPrint('API Error on $method $path: $e');
+    final errStr = e.toString();
+    if (errStr.contains('Failed to fetch') || errStr.contains('ClientException')) {
+      throw ApiException(0, 'Unable to connect to cloud backend. Please verify your internet connection or server availability.');
+    }
     throw ApiException(0, 'Network connection failure. Please verify internet connectivity or server availability.');
   }
 }

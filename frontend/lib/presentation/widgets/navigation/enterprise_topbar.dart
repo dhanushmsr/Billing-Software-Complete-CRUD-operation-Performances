@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_typography.dart';
 
 class EnterpriseTopbar extends StatelessWidget {
   final String pageTitle;
@@ -55,24 +54,27 @@ class EnterpriseTopbar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (breadcrumbs.isNotEmpty)
-                  Row(
-                    children: [
-                      for (int i = 0; i < breadcrumbs.length; i++) ...[
-                        Text(
-                          breadcrumbs[i],
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: i == breadcrumbs.length - 1 ? FontWeight.w600 : FontWeight.w400,
-                            color: i == breadcrumbs.length - 1 ? AppColors.slate700 : AppColors.slate400,
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (int i = 0; i < breadcrumbs.length; i++) ...[
+                          Text(
+                            breadcrumbs[i],
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: i == breadcrumbs.length - 1 ? FontWeight.w600 : FontWeight.w400,
+                              color: i == breadcrumbs.length - 1 ? AppColors.slate700 : AppColors.slate400,
+                            ),
                           ),
-                        ),
-                        if (i < breadcrumbs.length - 1)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 4),
-                            child: Icon(Icons.chevron_right_rounded, size: 12, color: AppColors.slate400),
-                          ),
+                          if (i < breadcrumbs.length - 1)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 4),
+                              child: Icon(Icons.chevron_right_rounded, size: 12, color: AppColors.slate400),
+                            ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 Text(
                   pageTitle,

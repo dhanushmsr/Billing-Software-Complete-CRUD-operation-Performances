@@ -50,6 +50,7 @@ allow_credentials = False if "*" in allowed_origins else True
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
+    allow_origin_regex=r"^https:\/\/.*\.vercel\.app$",
     allow_credentials=allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -65,7 +66,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     client_message = "An internal server error occurred." if settings.is_production else f"Internal server error: {str(exc)}"
 
     origin = request.headers.get("origin", "")
-    response_origin = origin if (origin in allowed_origins or "*" in allowed_origins) else (allowed_origins[0] if allowed_origins else "*")
+    is_vercel = origin.startswith("https://") and origin.endswith(".vercel.app")
+    response_origin = origin if (origin in allowed_origins or "*" in allowed_origins or is_vercel) else (allowed_origins[0] if allowed_origins else "*")
 
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

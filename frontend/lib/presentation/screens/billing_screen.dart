@@ -142,7 +142,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: billing.heldCarts.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  separatorBuilder: (_, __) => const Divider(height: 1),
                   itemBuilder: (context, idx) {
                     final held = billing.heldCarts[idx];
                     return ListTile(
@@ -695,7 +695,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                 )
                               : ListView.separated(
                                   itemCount: billing.cart.length,
-                                  separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                                  separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFE2E8F0)),
                                   itemBuilder: (context, index) {
                                     final item = billing.cart[index];
                                     return Padding(

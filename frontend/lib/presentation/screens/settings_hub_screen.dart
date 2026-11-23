@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
-import '../../domain/models/industry_config.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/saas_auth_provider.dart';
 import 'backup_screen.dart';

@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
-import '../../domain/models/invoice.dart';
-import '../../domain/models/product.dart';
 import '../../services/reports_service.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';

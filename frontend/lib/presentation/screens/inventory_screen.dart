@@ -304,7 +304,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           )
                         : ListView.separated(
                             itemCount: catalog.products.length,
-                            separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
                             itemBuilder: (context, index) {
                               final p = catalog.products[index];
                               final isLow = p.stockQuantity <= p.minStockAlert;

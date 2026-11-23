@@ -11,6 +11,9 @@ import 'package:universal_billing/presentation/providers/billing_provider.dart';
 import 'package:universal_billing/presentation/providers/catalog_provider.dart';
 import 'package:universal_billing/presentation/providers/sales_provider.dart';
 import 'package:universal_billing/presentation/screens/mode_select_screen.dart';
+import 'package:universal_billing/presentation/providers/saas_auth_provider.dart';
+import 'package:universal_billing/services/offline_license_service.dart';
+import 'package:universal_billing/services/saas_auth_service.dart';
 import 'mocks/in_memory_repositories.dart';
 
 void main() {
@@ -32,6 +35,8 @@ void main() {
     );
 
     final appState = AppStateProvider(businessRepo)..initialize();
+    final licenseService = OfflineLicenseService(businessRepo);
+    final saasAuthService = SaasAuthService(businessRepo);
 
     await tester.pumpWidget(
       MultiProvider(
@@ -40,7 +45,10 @@ void main() {
           Provider<ICatalogRepository>.value(value: catalogRepo),
           Provider<IInvoiceRepository>.value(value: invoiceRepo),
           Provider<IBackupRepository>.value(value: backupRepo),
+          Provider<OfflineLicenseService>.value(value: licenseService),
+          Provider<SaasAuthService>.value(value: saasAuthService),
           ChangeNotifierProvider.value(value: appState),
+          ChangeNotifierProvider(create: (_) => SaasAuthProvider(saasAuthService)),
           ChangeNotifierProvider(create: (_) => CatalogProvider(catalogRepo)),
           ChangeNotifierProvider(create: (_) => BillingProvider()),
           ChangeNotifierProvider(create: (_) => SalesProvider(invoiceRepo)),

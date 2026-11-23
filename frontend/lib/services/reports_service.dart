@@ -1,4 +1,3 @@
-import '../data/repositories/coordinator/repository_coordinator.dart';
 import '../domain/repositories/i_catalog_repository.dart';
 import '../domain/repositories/i_invoice_repository.dart';
 import 'api_client.dart';
