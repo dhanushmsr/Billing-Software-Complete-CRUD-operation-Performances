@@ -39,3 +39,30 @@ async def client(mock_db) -> AsyncGenerator[AsyncClient, None]:
         yield ac
 
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def super_admin_token(client: AsyncClient) -> str:
+    res = await client.post(
+        f"{settings.API_V1_STR}/auth/login",
+        json={"email": settings.SUPER_ADMIN_EMAIL, "password": settings.SUPER_ADMIN_PASSWORD},
+    )
+    return res.json()["access_token"]
+
+
+@pytest.fixture
+async def vendor_token(client: AsyncClient) -> str:
+    reg_payload = {
+        "business_name": "Test Global Enterprises",
+        "legal_name": "Test Global Ltd",
+        "email": "vendor@testglobal.com",
+        "password": "VendorSecure123!",
+        "owner_name": "John Vendor",
+        "phone": "+91 91234 56789",
+        "tax_id": "33AABCT1234R1ZZ",
+        "industry_type": "retail",
+        "plan_id": "pro",
+    }
+    res = await client.post(f"{settings.API_V1_STR}/auth/register-vendor", json=reg_payload)
+    return res.json()["access_token"]
+

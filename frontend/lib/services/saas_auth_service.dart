@@ -318,4 +318,102 @@ class SaasAuthService {
     final res = await apiClient.get('/super-admin/analytics');
     return res as Map<String, dynamic>;
   }
+
+  // ================= Super Admin Feature Control Plane =================
+
+  Future<List<Map<String, dynamic>>> listFeatures() async {
+    final res = await apiClient.get('/super-admin/features');
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<void> updateFeature(String featureId, Map<String, dynamic> updateData) async {
+    await apiClient.put('/super-admin/features/$featureId', body: updateData);
+  }
+
+  Future<void> setCustomerOverride(String tenantId, Map<String, dynamic> overrideData) async {
+    await apiClient.post('/super-admin/tenants/$tenantId/overrides', body: overrideData);
+  }
+
+  Future<void> deleteCustomerOverride(String tenantId, String featureId) async {
+    await apiClient.delete('/super-admin/tenants/$tenantId/overrides/$featureId');
+  }
+
+  // ================= Tenant Business Customization & Entitlements =================
+
+  Future<Map<String, dynamic>> getTenantEntitlements() async {
+    final res = await apiClient.get('/tenants/me/entitlements');
+    return res as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getTenantSettings() async {
+    final res = await apiClient.get('/tenants/settings');
+    return res as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateTenantSettings(Map<String, dynamic> settingsData) async {
+    final res = await apiClient.put('/tenants/settings', body: settingsData);
+    return res as Map<String, dynamic>;
+  }
+
+  // ================= Visual Invoice Templates =================
+
+  Future<List<Map<String, dynamic>>> listInvoiceTemplates() async {
+    final res = await apiClient.get('/invoice-templates');
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> getDefaultInvoiceTemplate() async {
+    final res = await apiClient.get('/invoice-templates/default');
+    return res as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> saveInvoiceTemplate(Map<String, dynamic> templateData) async {
+    final res = await apiClient.post('/invoice-templates', body: templateData);
+    return res as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateInvoiceTemplate(String templateId, Map<String, dynamic> templateData) async {
+    final res = await apiClient.put('/invoice-templates/$templateId', body: templateData);
+    return res as Map<String, dynamic>;
+  }
+
+  // ================= Device Security & Anti-Sharing =================
+
+  Future<List<Map<String, dynamic>>> listRegisteredDevices() async {
+    final res = await apiClient.get('/devices');
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<void> revokeDevice(String deviceId) async {
+    await apiClient.delete('/devices/$deviceId');
+  }
+
+  // ================= Advanced Filter Presets =================
+
+  Future<List<Map<String, dynamic>>> listFilterPresets(String module) async {
+    final res = await apiClient.get('/filters', queryParams: {'module': module});
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> saveFilterPreset(Map<String, dynamic> presetData) async {
+    final res = await apiClient.post('/filters', body: presetData);
+    return res as Map<String, dynamic>;
+  }
+
+  Future<void> deleteFilterPreset(String presetId) async {
+    await apiClient.delete('/filters/$presetId');
+  }
+
 }

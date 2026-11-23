@@ -9,6 +9,10 @@ from app.api.v1.endpoints import (
     reports,
     payments,
     migration,
+    excel,
+    invoice_templates,
+    filters,
+    devices,
 )
 
 api_router = APIRouter()
@@ -32,3 +36,8 @@ api_router.include_router(billing.router, prefix="/billing", tags=["Billing & Po
 api_router.include_router(reports.router, prefix="/reports", tags=["Analytics & Financial Reports"])
 api_router.include_router(payments.router, prefix="/payments", tags=["Payment Provider Gateway & Webhooks"])
 api_router.include_router(migration.router, prefix="/migration", tags=["Offline-to-SaaS Migration Assistant"])
+api_router.include_router(excel.router, prefix="/excel", tags=["Excel Import & Export Center"])
+api_router.include_router(invoice_templates.router, prefix="/invoice-templates", tags=["Visual Invoice Designer & Layouts"])
+api_router.include_router(filters.router, prefix="/filters", tags=["Advanced Filter Presets"])
+api_router.include_router(devices.router, prefix="/devices", tags=["Enterprise Device Security & Anti-Sharing"])
+

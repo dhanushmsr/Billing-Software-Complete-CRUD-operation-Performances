@@ -94,7 +94,7 @@ async def require_vendor_owner(
 
 
 def require_permission(permission: str) -> Callable:
-    """Dependency factory verifying granular module permissions."""
+    """Dependency factory verifying granular module permissions, custom roles, and individual overrides."""
     async def permission_checker(
         current_user: Dict[str, Any] = Depends(get_current_user),
     ) -> Dict[str, Any]:
@@ -102,8 +102,21 @@ def require_permission(permission: str) -> Callable:
         if role in ["SUPER_ADMIN", "VENDOR_OWNER"]:
             return current_user
 
+        # 1. Check individual user permission overrides (Highest precedence for individual employee)
+        overrides = current_user.get("permission_overrides", {})
+        if permission in overrides:
+            if overrides[permission] is True:
+                return current_user
+            elif overrides[permission] is False:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Permission denied: Access to '{permission}' has been explicitly revoked for your user account.",
+                )
+
+        # 2. Check user's assigned permissions list (including wildcard matching e.g. 'billing:*')
         user_perms = current_user.get("permissions", [])
-        if "*" in user_perms or permission in user_perms:
+        perm_prefix = permission.split(":")[0] + ":*" if ":" in permission else ""
+        if "*" in user_perms or permission in user_perms or (perm_prefix and perm_prefix in user_perms):
             return current_user
 
         raise HTTPException(
@@ -111,6 +124,31 @@ def require_permission(permission: str) -> Callable:
             detail=f"Permission denied: Missing '{permission}' entitlement",
         )
     return permission_checker
+
+
+def require_feature(feature_id: str) -> Callable:
+    """Dependency verifying that tenant subscription or customer override entitles feature access."""
+    async def feature_checker(
+        current_user: Dict[str, Any] = Depends(get_current_user),
+        tenant_id: str = Depends(get_tenant_context),
+        db: AsyncIOMotorDatabase = Depends(get_database),
+    ) -> Dict[str, Any]:
+        if current_user.get("role") == "SUPER_ADMIN":
+            return current_user
+
+        from app.services.entitlement_service import is_feature_enabled_for_tenant
+        allowed = await is_feature_enabled_for_tenant(db, tenant_id, feature_id)
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "FEATURE_NOT_ENTITLED",
+                    "feature": feature_id,
+                    "message": f"Your current subscription does not include the '{feature_id}' feature. Please upgrade your subscription or contact your administrator.",
+                },
+            )
+        return current_user
+    return feature_checker
 
 
 async def get_tenant_context(

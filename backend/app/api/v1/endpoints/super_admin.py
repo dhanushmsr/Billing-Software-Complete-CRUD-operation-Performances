@@ -9,7 +9,17 @@ from app.db.mongodb import get_database
 from app.schemas.plan import PlanCreate, PlanUpdate, PlanResponse
 from app.schemas.tenant import TenantResponse
 from app.schemas.license import LicenseGenerateRequest, LicenseResponse
+from app.schemas.feature import (
+    FeatureItem,
+    FeatureUpdate,
+    CustomerOverrideRequest,
+    CustomerOverrideResponse,
+)
 from app.services.license_service import license_service
+from app.services.entitlement_service import (
+    DEFAULT_FEATURES,
+    get_tenant_entitlements_summary,
+)
 
 router = APIRouter()
 
@@ -278,3 +288,181 @@ async def list_license_download_requests(
         req["_id"] = str(req["_id"])
         requests.append(req)
     return requests
+
+
+# ==========================================
+# FEATURE REGISTRY & CUSTOMER OVERRIDES
+# ==========================================
+
+@router.get("/features", response_model=List[FeatureItem])
+async def list_features(
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Lists all modular features in the central feature registry."""
+    cursor = db.feature_registry.find().sort("module", 1)
+    features = []
+    async for doc in cursor:
+        doc.pop("_id", None)
+        features.append(FeatureItem(**doc))
+    if not features:
+        # Fallback to defaults
+        features = [FeatureItem(**f) for f in DEFAULT_FEATURES]
+    return features
+
+
+@router.post("/features", response_model=FeatureItem, status_code=status.HTTP_201_CREATED)
+async def create_feature(
+    payload: FeatureItem,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Registers a new modular capability in the central registry."""
+    existing = await db.feature_registry.find_one({"feature_id": payload.feature_id})
+    if existing:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Feature ID already exists")
+
+    doc = payload.model_dump()
+    await db.feature_registry.insert_one(doc)
+    doc.pop("_id", None)
+    return FeatureItem(**doc)
+
+
+@router.put("/features/{feature_id}", response_model=FeatureItem)
+async def update_feature(
+    feature_id: str,
+    payload: FeatureUpdate,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Globally enables, disables, or updates feature metadata."""
+    update_data = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if not update_data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields provided")
+
+    result = await db.feature_registry.find_one_and_update(
+        {"feature_id": feature_id},
+        {"$set": update_data},
+        return_document=True,
+    )
+    if not result:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Feature not found")
+    result.pop("_id", None)
+    return FeatureItem(**result)
+
+
+@router.get("/tenants/{tenant_id}/overrides", response_model=List[CustomerOverrideResponse])
+async def list_tenant_overrides(
+    tenant_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Lists customer-specific feature overrides for a tenant."""
+    cursor = db.customer_feature_overrides.find({"tenant_id": tenant_id}).sort("created_at", -1)
+    overrides = []
+    async for doc in cursor:
+        doc.pop("_id", None)
+        overrides.append(CustomerOverrideResponse(**doc))
+    return overrides
+
+
+@router.post("/tenants/{tenant_id}/overrides", response_model=CustomerOverrideResponse)
+async def create_or_update_tenant_override(
+    tenant_id: str,
+    payload: CustomerOverrideRequest,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Grants or revokes specific feature entitlements or custom limits for a tenant."""
+    tenant = await db.tenants.find_one({"tenant_id": tenant_id})
+    if not tenant:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
+
+    now = datetime.now(timezone.utc)
+    override_id = f"ovr-{uuid.uuid4().hex[:10]}"
+
+    doc = {
+        "override_id": override_id,
+        "tenant_id": tenant_id,
+        "feature_id": payload.feature_id,
+        "is_enabled": payload.is_enabled,
+        "custom_limit": payload.custom_limit,
+        "expires_at": payload.expires_at,
+        "reason": payload.reason or "Super Admin Administrative Grant",
+        "created_at": now,
+        "updated_at": now,
+    }
+
+    result = await db.customer_feature_overrides.find_one_and_update(
+        {"tenant_id": tenant_id, "feature_id": payload.feature_id},
+        {"$set": doc},
+        upsert=True,
+        return_document=True,
+    )
+
+    # Record Audit Log
+    await db.audit_logs.insert_one({
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "CUSTOMER_OVERRIDE_UPDATED",
+        "resource": "entitlements",
+        "details": f"Feature {payload.feature_id} set to enabled={payload.is_enabled} for tenant {tenant_id}. Reason: {payload.reason}",
+        "created_at": now,
+    })
+
+    result.pop("_id", None)
+    return CustomerOverrideResponse(**result)
+
+
+@router.delete("/tenants/{tenant_id}/overrides/{feature_id}")
+async def delete_tenant_override(
+    tenant_id: str,
+    feature_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Removes a customer-specific override, reverting the tenant to their subscription plan default."""
+    res = await db.customer_feature_overrides.delete_one({
+        "tenant_id": tenant_id,
+        "feature_id": feature_id,
+    })
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Override not found")
+
+    await db.audit_logs.insert_one({
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "CUSTOMER_OVERRIDE_REMOVED",
+        "resource": "entitlements",
+        "details": f"Removed customer override for {feature_id} on tenant {tenant_id}",
+        "created_at": datetime.now(timezone.utc),
+    })
+    return {"message": f"Override for feature {feature_id} on tenant {tenant_id} deleted"}
+
+
+@router.get("/tenants/{tenant_id}/entitlements")
+async def get_tenant_entitlements(
+    tenant_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Evaluates and returns the active feature entitlements and effective limits for a tenant."""
+    return await get_tenant_entitlements_summary(db, tenant_id)
+
+
+@router.get("/audit-logs")
+async def list_audit_logs(
+    limit: int = 50,
+    skip: int = 0,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Lists platform security and configuration audit logs."""
+    cursor = db.audit_logs.find().skip(skip).limit(limit).sort("created_at", -1)
+    logs = []
+    async for l in cursor:
+        l["_id"] = str(l["_id"])
+        logs.append(l)
+    return logs

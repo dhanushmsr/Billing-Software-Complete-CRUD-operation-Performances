@@ -272,3 +272,101 @@ async def delete_product(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     return {"message": "Product deleted successfully", "product_id": product_id}
 
+
+# ---------------- Stock Adjustments & Movements ----------------
+
+@router.post("/products/{product_id}/adjust-stock", response_model=ProductResponse)
+async def adjust_product_stock(
+    product_id: str,
+    quantity_delta: int = Query(..., description="Positive to add, negative to deduct"),
+    movement_type: str = Query("MANUAL_ADJUSTMENT", description="MANUAL_ADJUSTMENT, DAMAGE_WRITE_OFF, PURCHASE_RECEIPT"),
+    notes: str = Query("Stock count adjustment"),
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_permission("inventory:adjust")),
+):
+    """
+    Vendor Owner / Authorized Staff: Manually adjusts stock quantities with immutable audit tracking.
+    """
+    prod = await db.products.find_one({"product_id": product_id, "tenant_id": tenant_id})
+    if not prod:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+
+    new_stock = prod.get("stock_quantity", 0) + quantity_delta
+    now = datetime.now(timezone.utc)
+
+    # Check negative stock settings
+    settings_doc = await db.tenant_settings.find_one({"tenant_id": tenant_id}) or {}
+    allow_negative = settings_doc.get("inventory_settings", {}).get("allow_negative_stock", False)
+    if new_stock < 0 and not allow_negative:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Stock cannot be adjusted below zero (Current: {prod.get('stock_quantity', 0)}, Delta: {quantity_delta}).",
+        )
+
+    new_status = "OUT_OF_STOCK" if new_stock <= 0 else "ACTIVE"
+
+    updated = await db.products.find_one_and_update(
+        {"product_id": product_id, "tenant_id": tenant_id},
+        {"$set": {
+            "stock_quantity": new_stock,
+            "status": new_status,
+            "updated_at": now,
+        }},
+        return_document=True,
+    )
+
+    # Record Movement
+    await db.stock_movements.insert_one({
+        "movement_id": f"sm-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "product_id": product_id,
+        "quantity_delta": quantity_delta,
+        "movement_type": movement_type.upper(),
+        "reference_id": f"ADJ-{now.strftime('%Y%m%d%H%M')}",
+        "notes": notes,
+        "user_id": current_user["user_id"],
+        "created_at": now,
+    })
+
+    return ProductResponse(**updated)
+
+
+@router.get("/products/{product_id}/stock-movements")
+async def get_product_stock_movements(
+    product_id: str,
+    limit: int = 50,
+    skip: int = 0,
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_permission("inventory:view")),
+):
+    """Retrieves chronological stock audit movements for a specific product."""
+    cursor = db.stock_movements.find({
+        "product_id": product_id,
+        "tenant_id": tenant_id,
+    }).skip(skip).limit(limit).sort("created_at", -1)
+
+    movements = []
+    async for m in cursor:
+        m["_id"] = str(m["_id"])
+        movements.append(m)
+    return movements
+
+
+@router.get("/stock-movements")
+async def list_all_stock_movements(
+    limit: int = 50,
+    skip: int = 0,
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_permission("inventory:view")),
+):
+    """Retrieves platform-wide stock audit movements for the tenant."""
+    cursor = db.stock_movements.find({"tenant_id": tenant_id}).skip(skip).limit(limit).sort("created_at", -1)
+    movements = []
+    async for m in cursor:
+        m["_id"] = str(m["_id"])
+        movements.append(m)
+    return movements
+

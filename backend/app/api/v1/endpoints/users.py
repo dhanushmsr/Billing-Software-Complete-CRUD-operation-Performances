@@ -7,9 +7,23 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.api.deps import get_tenant_context, require_vendor_owner, check_manager_quota
 from app.core.security import hash_password
 from app.db.mongodb import get_database
-from app.schemas.user import UserCreate, UserUpdate, UserResponse
+from app.schemas.user import (
+    UserCreate,
+    UserUpdate,
+    UserResponse,
+    CustomRoleCreate,
+    CustomRoleResponse,
+    ALL_SYSTEM_PERMISSIONS,
+    VALID_ROLES,
+)
 
 router = APIRouter()
+
+
+@router.get("/permissions/catalog")
+async def get_permissions_catalog():
+    """Returns the master catalog of all 26+ granular application permissions."""
+    return ALL_SYSTEM_PERMISSIONS
 
 
 @router.get("/", response_model=List[UserResponse])
@@ -18,7 +32,7 @@ async def list_tenant_users(
     db: AsyncIOMotorDatabase = Depends(get_database),
     _: dict = Depends(require_vendor_owner),
 ):
-    """Vendor Owner: Lists all manager and cashier accounts in this tenant."""
+    """Vendor Owner: Lists all manager, cashier, and custom staff accounts in this tenant."""
     cursor = db.users.find({"tenant_id": tenant_id}).sort("created_at", -1)
     users = []
     async for u in cursor:
@@ -30,6 +44,8 @@ async def list_tenant_users(
             role=u["role"],
             branch_ids=u.get("branch_ids", []),
             permissions=u.get("permissions", []),
+            permission_overrides=u.get("permission_overrides", {}),
+            custom_role_id=u.get("custom_role_id"),
             is_active=u.get("is_active", True),
             created_at=u["created_at"],
         ))
@@ -45,15 +61,13 @@ async def create_tenant_user(
     __: None = Depends(check_manager_quota),  # Strictly enforces dynamic subscription plan quota!
 ):
     """
-    Vendor Owner: Creates a manager or cashier account.
-    Subscription quota strictly enforced:
-    Basic: max 2 managers, Pro: max 5, Pro Max: max 25.
+    Vendor Owner: Creates a manager, cashier, accountant, inventory staff, or custom role account.
     """
     role = payload.role.upper()
-    if role not in ["MANAGER", "CASHIER"]:
+    if role not in VALID_ROLES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Role must be either MANAGER or CASHIER",
+            detail=f"Role must be one of {VALID_ROLES}",
         )
 
     existing = await db.users.find_one({"email": payload.email.lower()})
@@ -71,8 +85,15 @@ async def create_tenant_user(
     if not permissions:
         if role == "MANAGER":
             permissions = ["catalog:*", "billing:*", "reports:view", "inventory:*"]
-        else:
+        elif role == "CASHIER":
             permissions = ["billing:create", "billing:read", "catalog:read"]
+        elif role == "ACCOUNTANT":
+            permissions = ["billing:read", "reports:*", "expenses:manage"]
+        elif role == "INVENTORY_STAFF":
+            permissions = ["catalog:read", "inventory:*"]
+        elif role == "CUSTOM" and payload.custom_role_id:
+            cr = await db.custom_roles.find_one({"role_id": payload.custom_role_id, "tenant_id": tenant_id})
+            permissions = cr.get("permissions", []) if cr else []
 
     user_doc = {
         "user_id": user_id,
@@ -83,6 +104,8 @@ async def create_tenant_user(
         "role": role,
         "branch_ids": payload.branch_ids,
         "permissions": permissions,
+        "permission_overrides": payload.permission_overrides or {},
+        "custom_role_id": payload.custom_role_id,
         "is_active": True,
         "created_at": now,
         "updated_at": now,
@@ -98,6 +121,8 @@ async def create_tenant_user(
         role=user_doc["role"],
         branch_ids=user_doc["branch_ids"],
         permissions=user_doc["permissions"],
+        permission_overrides=user_doc["permission_overrides"],
+        custom_role_id=user_doc["custom_role_id"],
         is_active=True,
         created_at=now,
     )
@@ -111,21 +136,25 @@ async def update_tenant_user(
     db: AsyncIOMotorDatabase = Depends(get_database),
     _: dict = Depends(require_vendor_owner),
 ):
-    """Vendor Owner: Updates manager/cashier permissions, branch assignment, or active status."""
+    """Vendor Owner: Updates manager/cashier permissions, individual overrides, branch assignment, or active status."""
     update_data = {}
     if payload.full_name is not None:
         update_data["full_name"] = payload.full_name
     if payload.role is not None:
-        if payload.role.upper() not in ["MANAGER", "CASHIER"]:
+        if payload.role.upper() not in VALID_ROLES:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role")
         update_data["role"] = payload.role.upper()
     if payload.branch_ids is not None:
         update_data["branch_ids"] = payload.branch_ids
     if payload.permissions is not None:
         update_data["permissions"] = payload.permissions
+    if payload.permission_overrides is not None:
+        update_data["permission_overrides"] = payload.permission_overrides
+    if payload.custom_role_id is not None:
+        update_data["custom_role_id"] = payload.custom_role_id
     if payload.is_active is not None:
         update_data["is_active"] = payload.is_active
-    if payload.password is not None and len(payload.password) >= 8:
+    if payload.password is not None and len(payload.password) >= 6:
         update_data["hashed_password"] = hash_password(payload.password)
 
     if not update_data:
@@ -149,6 +178,70 @@ async def update_tenant_user(
         role=result["role"],
         branch_ids=result.get("branch_ids", []),
         permissions=result.get("permissions", []),
+        permission_overrides=result.get("permission_overrides", {}),
+        custom_role_id=result.get("custom_role_id"),
         is_active=result.get("is_active", True),
         created_at=result["created_at"],
     )
+
+
+# ==========================================
+# CUSTOM ROLES MANAGEMENT
+# ==========================================
+
+@router.get("/roles", response_model=List[CustomRoleResponse])
+async def list_custom_roles(
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_vendor_owner),
+):
+    """Vendor Owner: Lists all custom roles created for this tenant."""
+    cursor = db.custom_roles.find({"tenant_id": tenant_id}).sort("created_at", 1)
+    roles = []
+    async for r in cursor:
+        roles.append(CustomRoleResponse(
+            role_id=r["role_id"],
+            tenant_id=r["tenant_id"],
+            name=r["name"],
+            description=r.get("description", ""),
+            permissions=r.get("permissions", []),
+            created_at=r["created_at"],
+        ))
+    return roles
+
+
+@router.post("/roles", response_model=CustomRoleResponse, status_code=status.HTTP_201_CREATED)
+async def create_custom_role(
+    payload: CustomRoleCreate,
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_vendor_owner),
+):
+    """Vendor Owner: Creates a new custom role with a specific permission set."""
+    role_id = f"role-{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc)
+    doc = {
+        "role_id": role_id,
+        "tenant_id": tenant_id,
+        "name": payload.name,
+        "description": payload.description or "",
+        "permissions": payload.permissions,
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.custom_roles.insert_one(doc)
+    return CustomRoleResponse(**doc)
+
+
+@router.delete("/roles/{role_id}")
+async def delete_custom_role(
+    role_id: str,
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_vendor_owner),
+):
+    """Vendor Owner: Deletes a custom role."""
+    res = await db.custom_roles.delete_one({"role_id": role_id, "tenant_id": tenant_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+    return {"message": "Custom role deleted successfully"}

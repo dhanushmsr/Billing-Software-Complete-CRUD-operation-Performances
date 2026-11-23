@@ -6,6 +6,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.api.deps import get_tenant_context, require_vendor_owner
 from app.db.mongodb import get_database
 from app.schemas.tenant import TenantResponse, TenantUpdate, BranchModel
+from app.services.entitlement_service import get_tenant_entitlements_summary
 
 router = APIRouter()
 
@@ -131,4 +132,78 @@ async def get_tenant_subscription(
         "max_branches": plan.get("max_branches", 1) if plan else 1,
         "features": plan.get("features", []) if plan else [],
     }
+
+
+@router.get("/me/entitlements")
+async def get_my_entitlements(
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    """Returns the authenticated tenant's resolved feature entitlements and limits."""
+    return await get_tenant_entitlements_summary(db, tenant_id)
+
+
+@router.get("/settings")
+async def get_business_settings(
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    """Returns persistent business customization settings for inventory, billing, invoice design, and security."""
+    settings_doc = await db.tenant_settings.find_one({"tenant_id": tenant_id})
+    if not settings_doc:
+        default_settings = {
+            "tenant_id": tenant_id,
+            "inventory_settings": {
+                "tracking_mode": "ENABLED",  # ENABLED | DISABLED | SELECTIVE
+                "allow_negative_stock": False,
+                "low_stock_threshold": 10,
+                "auto_out_of_stock": True,
+            },
+            "billing_settings": {
+                "tax_inclusive_default": True,
+                "allow_cash_discount": True,
+                "grace_period_minutes": 60,
+                "require_approval_to_edit_finalized": True,
+            },
+            "invoice_settings": {
+                "active_template_id": "default",
+                "show_qr": True,
+                "show_barcode": True,
+                "paper_size": "A4",  # A4 | A5 | THERMAL_58MM | THERMAL_80MM
+                "terms_and_conditions": "Goods once sold cannot be returned without original invoice.",
+            },
+            "security_settings": {
+                "max_active_devices": 5,
+                "session_timeout_minutes": 1440,
+            },
+            "updated_at": datetime.now(timezone.utc),
+        }
+        await db.tenant_settings.insert_one(default_settings)
+        default_settings.pop("_id", None)
+        return default_settings
+
+    settings_doc.pop("_id", None)
+    return settings_doc
+
+
+@router.put("/settings")
+async def update_business_settings(
+    payload: dict,
+    tenant_id: str = Depends(get_tenant_context),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_vendor_owner),
+):
+    """Vendor Owner: Updates persistent business customization settings."""
+    payload.pop("tenant_id", None)
+    payload.pop("_id", None)
+    payload["updated_at"] = datetime.now(timezone.utc)
+
+    result = await db.tenant_settings.find_one_and_update(
+        {"tenant_id": tenant_id},
+        {"$set": payload},
+        upsert=True,
+        return_document=True,
+    )
+    result.pop("_id", None)
+    return result
 

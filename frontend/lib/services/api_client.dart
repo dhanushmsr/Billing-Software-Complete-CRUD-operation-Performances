@@ -88,12 +88,14 @@ class ApiClient {
     return Uri.parse(fullUrl).replace(queryParameters: sanitizedParams);
   }
 
+  static const Duration requestTimeout = Duration(seconds: 60);
+
   Future<dynamic> get(String path, {Map<String, dynamic>? queryParams}) async {
     final uri = _buildUri(path, queryParams);
     try {
       final response = await _httpClient
           .get(uri, headers: _buildHeaders())
-          .timeout(const Duration(seconds: 15));
+          .timeout(requestTimeout);
       return _processResponse(response);
     } catch (e) {
       _handleNetworkError(e, 'GET', path);
@@ -109,7 +111,7 @@ class ApiClient {
             headers: _buildHeaders(headers),
             body: body != null ? jsonEncode(body) : null,
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(requestTimeout);
       return _processResponse(response);
     } catch (e) {
       _handleNetworkError(e, 'POST', path);
@@ -125,7 +127,7 @@ class ApiClient {
             headers: _buildHeaders(),
             body: body != null ? jsonEncode(body) : null,
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(requestTimeout);
       return _processResponse(response);
     } catch (e) {
       _handleNetworkError(e, 'PUT', path);
@@ -137,10 +139,37 @@ class ApiClient {
     try {
       final response = await _httpClient
           .delete(uri, headers: _buildHeaders())
-          .timeout(const Duration(seconds: 15));
+          .timeout(requestTimeout);
       return _processResponse(response);
     } catch (e) {
       _handleNetworkError(e, 'DELETE', path);
+    }
+  }
+
+  Future<dynamic> uploadMultipart(
+    String path,
+    List<int> fileBytes,
+    String filename, {
+    Map<String, dynamic>? queryParams,
+    Map<String, String>? fields,
+  }) async {
+    final uri = _buildUri(path, queryParams);
+    try {
+      final request = http.MultipartRequest('POST', uri);
+      if (_authToken != null && _authToken!.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $_authToken';
+      }
+      if (fields != null) {
+        request.fields.addAll(fields);
+      }
+      request.files.add(
+        http.MultipartFile.fromBytes('file', fileBytes, filename: filename),
+      );
+      final streamedResponse = await request.send().timeout(requestTimeout);
+      final response = await http.Response.fromStream(streamedResponse);
+      return _processResponse(response);
+    } catch (e) {
+      _handleNetworkError(e, 'POST_MULTIPART', path);
     }
   }
 

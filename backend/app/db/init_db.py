@@ -12,7 +12,15 @@ async def init_default_data(db: AsyncIOMotorDatabase, seed_demo: bool = False):
     """
     now = datetime.now(timezone.utc)
 
-    # 1. Dynamic Subscription Plans (Required Platform Catalog)
+    # 1. Feature Registry & Dynamic Subscription Plans
+    from app.services.entitlement_service import DEFAULT_FEATURES
+    for feat in DEFAULT_FEATURES:
+        await db.feature_registry.update_one(
+            {"feature_id": feat["feature_id"]},
+            {"$set": feat},
+            upsert=True,
+        )
+
     default_plans = [
         {
             "plan_id": "basic",
@@ -20,9 +28,17 @@ async def init_default_data(db: AsyncIOMotorDatabase, seed_demo: bool = False):
             "description": "Ideal for small independent single-branch operations",
             "price_cents": 199900,  # ₹1,999.00 / month
             "billing_cycle": "monthly",
-            "max_managers": 2,  # Up to 2 manager accounts
+            "max_managers": 2,
             "max_branches": 1,
+            "max_products": 1000,
+            "max_devices": 2,
+            "max_invoices_per_month": 500,
+            "storage_mb": 500,
             "features": [
+                "billing.core",
+                "inventory.core",
+                "inventory.stock_tracking",
+                "invoice.qr_code",
                 "offline_sync",
                 "thermal_printing",
                 "standard_reports",
@@ -38,13 +54,28 @@ async def init_default_data(db: AsyncIOMotorDatabase, seed_demo: bool = False):
             "description": "Growing retail businesses with multiple counters",
             "price_cents": 499900,  # ₹4,999.00 / month
             "billing_cycle": "monthly",
-            "max_managers": 5,  # Up to 5 manager accounts
+            "max_managers": 5,
             "max_branches": 3,
+            "max_products": 10000,
+            "max_devices": 5,
+            "max_invoices_per_month": 5000,
+            "storage_mb": 2000,
             "features": [
+                "billing.core",
+                "billing.custom_discount",
+                "inventory.core",
+                "inventory.stock_tracking",
+                "inventory.excel_import",
+                "inventory.excel_export",
+                "invoice.custom_designer",
+                "invoice.qr_code",
+                "invoice.barcode",
+                "reports.advanced",
+                "employees.custom_permissions",
+                "branches.multiple",
+                "security.device_management",
                 "offline_sync",
                 "thermal_printing",
-                "advanced_analytics",
-                "custom_invoice_designer",
                 "all_industry_modules",
                 "razorpay_gateway",
             ],
@@ -58,9 +89,28 @@ async def init_default_data(db: AsyncIOMotorDatabase, seed_demo: bool = False):
             "description": "Multi-store chains and high-volume operations",
             "price_cents": 1499900,  # ₹14,999.00 / month
             "billing_cycle": "monthly",
-            "max_managers": 25,  # Up to 25 manager accounts
+            "max_managers": 25,
             "max_branches": 10,
+            "max_products": 100000,
+            "max_devices": 25,
+            "max_invoices_per_month": 0,  # unlimited
+            "storage_mb": 10000,
             "features": [
+                "*",  # All platform capabilities
+                "billing.core",
+                "billing.edit_finalized",
+                "billing.custom_discount",
+                "inventory.core",
+                "inventory.stock_tracking",
+                "inventory.excel_import",
+                "inventory.excel_export",
+                "invoice.custom_designer",
+                "invoice.qr_code",
+                "invoice.barcode",
+                "reports.advanced",
+                "employees.custom_permissions",
+                "branches.multiple",
+                "security.device_management",
                 "offline_sync",
                 "unlimited_counters",
                 "priority_support",
