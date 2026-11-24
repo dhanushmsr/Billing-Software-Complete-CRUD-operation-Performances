@@ -5,7 +5,9 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.api.deps import get_tenant_context, require_vendor_owner
 from app.db.mongodb import get_database
-from app.schemas.tenant import TenantResponse, TenantUpdate, BranchModel
+from app.schemas.tenant import TenantResponse, TenantUpdate, BranchModel, SettingsUpdate
+from pymongo.errors import DuplicateKeyError
+from fastapi import Query
 from app.services.entitlement_service import get_tenant_entitlements_summary
 
 router = APIRouter()
@@ -91,14 +93,22 @@ async def update_tenant_profile(
 
 @router.post("/branches", response_model=BranchModel, status_code=status.HTTP_201_CREATED)
 async def create_branch(
-    branch_name: str,
-    address: str = "",
-    phone: str = "",
+    branch_name: str = Query(..., min_length=1, max_length=100),
+    address: str = Query("", max_length=300),
+    phone: str = Query("", max_length=30),
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
     _: dict = Depends(require_vendor_owner),
 ):
     """Vendor Owner: Adds a new branch counter/store under the tenant."""
+    tenant = await db.tenants.find_one({"tenant_id": tenant_id}) or {}
+    plan = await db.plans.find_one({"plan_id": tenant.get("plan_id") or "basic"})
+    if not plan:
+        raise HTTPException(status_code=503, detail="Your subscription plan could not be determined. Contact support.")
+    max_branches = int(plan.get("max_branches", 1))
+    if max_branches and len(tenant.get("branches", [])) >= max_branches:
+        raise HTTPException(status_code=403, detail={"code": "SUBSCRIPTION_LIMIT_EXCEEDED",
+                            "message": f"Plan limit reached: maximum {max_branches} branch(es). Upgrade your plan to add more."})
     branch = BranchModel(
         branch_id=f"br-{uuid.uuid4().hex[:8]}",
         name=branch_name,
@@ -107,10 +117,12 @@ async def create_branch(
         is_main=False,
     )
 
-    await db.tenants.update_one(
-        {"tenant_id": tenant_id},
-        {"$push": {"branches": branch.model_dump()}},
-    )
+    guard = {"tenant_id": tenant_id}
+    if max_branches:
+        guard[f"branches.{max_branches - 1}"] = {"$exists": False}  # fails if a concurrent request filled the last slot
+    res = await db.tenants.update_one(guard, {"$push": {"branches": branch.model_dump()}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=403, detail={"code": "SUBSCRIPTION_LIMIT_EXCEEDED", "message": "Branch limit reached."})
     return branch
 
 
@@ -153,77 +165,75 @@ async def get_my_entitlements(
     return await get_tenant_entitlements_summary(db, tenant_id)
 
 
+_DEFAULT_SETTINGS = {
+    "inventory_settings": {
+        "tracking_mode": "ENABLED", "allow_negative_stock": False, "low_stock_threshold": 10, "auto_out_of_stock": True,
+        "low_stock_alerts": True, "purchase_based_updates": True, "return_based_restoration": True,
+    },
+    "billing_settings": {
+        "invoice_prefix": "INV", "invoice_sequence_start": 1, "tax_inclusive_default": True, "allow_cash_discount": True,
+        "max_cash_discount_percent": 20, "payment_methods": ["CASH", "UPI", "CARD", "CREDIT"], "grace_period_minutes": 60,
+        "require_approval_to_edit_finalized": True, "allow_cancellation_void": True, "return_policy_days": 7,
+        "default_payment_terms": "Payment due upon invoice receipt",
+    },
+    "invoice_settings": {
+        "active_template_id": "default", "show_qr": True, "show_barcode": True, "paper_size": "A4",
+        "terms_and_conditions": "Goods once sold cannot be returned without original invoice.",
+    },
+    "security_settings": {"max_active_devices": 5, "session_timeout_minutes": 1440},
+}
+
+
 @router.get("/settings")
 async def get_business_settings(
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
-    """Returns persistent business customization settings for inventory, billing, invoice design, and security."""
-    settings_doc = await db.tenant_settings.find_one({"tenant_id": tenant_id})
-    if not settings_doc:
-        default_settings = {
-            "tenant_id": tenant_id,
-            "inventory_settings": {
-                "tracking_mode": "ENABLED",  # ENABLED | DISABLED | SELECTIVE
-                "allow_negative_stock": False,
-                "low_stock_threshold": 10,
-                "auto_out_of_stock": True,
-                "low_stock_alerts": True,
-                "purchase_based_updates": True,
-                "return_based_restoration": True,
-            },
-            "billing_settings": {
-                "invoice_prefix": "INV",
-                "invoice_sequence_start": 1,
-                "tax_inclusive_default": True,
-                "allow_cash_discount": True,
-                "max_cash_discount_percent": 20,
-                "payment_methods": ["CASH", "UPI", "CARD", "CREDIT"],
-                "grace_period_minutes": 60,
-                "require_approval_to_edit_finalized": True,
-                "allow_cancellation_void": True,
-                "return_policy_days": 7,
-                "default_payment_terms": "Payment due upon invoice receipt",
-            },
-            "invoice_settings": {
-                "active_template_id": "default",
-                "show_qr": True,
-                "show_barcode": True,
-                "paper_size": "A4",  # A4 | A5 | THERMAL_58MM | THERMAL_80MM
-                "terms_and_conditions": "Goods once sold cannot be returned without original invoice.",
-            },
-            "security_settings": {
-                "max_active_devices": 5,
-                "session_timeout_minutes": 1440,
-            },
-            "updated_at": datetime.now(timezone.utc),
-        }
-        await db.tenant_settings.insert_one(default_settings)
-        default_settings.pop("_id", None)
-        return default_settings
-
-    settings_doc.pop("_id", None)
-    return settings_doc
+    """Persistent business customization settings (defaults are created once, atomically)."""
+    now = datetime.now(timezone.utc)
+    doc = await db.tenant_settings.find_one_and_update(
+        {"tenant_id": tenant_id},
+        {"$setOnInsert": {"tenant_id": tenant_id, **_DEFAULT_SETTINGS, "updated_at": now}},
+        upsert=True, return_document=True,
+    )
+    doc.pop("_id", None)
+    return doc
 
 
 @router.put("/settings")
 async def update_business_settings(
-    payload: dict,
+    payload: SettingsUpdate,
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
-    _: dict = Depends(require_vendor_owner),
+    current_user: dict = Depends(require_vendor_owner),
 ):
-    """Vendor Owner: Updates persistent business customization settings."""
-    payload.pop("tenant_id", None)
-    payload.pop("_id", None)
-    payload["updated_at"] = datetime.now(timezone.utc)
-
+    """
+    Owner: updates validated settings. Each provided key is set individually (partial updates never wipe sibling
+    keys) and only known keys with valid values are stored; anything else is rejected (422) or dropped.
+    """
+    changes = {}
+    for section, model in payload.model_dump(exclude_none=True).items():
+        for key, value in model.items():
+            changes[f"{section}.{key}"] = value
+    if not changes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valid settings provided")
+    now = datetime.now(timezone.utc)
+    changes["updated_at"] = now
+    # make sure the default document exists first, so a first partial update still has every sibling key
+    await db.tenant_settings.find_one_and_update(
+        {"tenant_id": tenant_id},
+        {"$setOnInsert": {"tenant_id": tenant_id, **_DEFAULT_SETTINGS, "updated_at": now}},
+        upsert=True,
+    )
     result = await db.tenant_settings.find_one_and_update(
         {"tenant_id": tenant_id},
-        {"$set": payload},
-        upsert=True,
-        return_document=True,
+        {"$set": changes, "$setOnInsert": {"tenant_id": tenant_id}},
+        upsert=True, return_document=True,
     )
+    from app.services.audit import append as audit_append
+    await audit_append(db, "audit_logs", {
+        "tenant_id": tenant_id, "user_id": current_user["user_id"], "action": "SETTINGS_CHANGED", "resource": "settings",
+        "outcome": "success", "details": "Changed: " + ", ".join(sorted(k for k in changes if k != "updated_at")), "created_at": now,
+    })
     result.pop("_id", None)
     return result
-

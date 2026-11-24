@@ -213,10 +213,12 @@ async def create_template(
         "tenant_id": tenant_id,
         "name": payload.name,
         "paper_size": payload.paper_size,
+        "custom_width_mm": payload.custom_width_mm,
+        "custom_height_mm": payload.custom_height_mm,
         "is_default": payload.is_default,
         "components": components,
         "styling": payload.styling.model_dump(),
-        "custom_css": payload.custom_css or "",
+        "custom_css": "",
         "created_at": now,
         "updated_at": now,
     }
@@ -297,11 +299,14 @@ async def update_template(
         update_dict["components"] = [c.model_dump() for c in payload.components]
     if payload.styling is not None:
         update_dict["styling"] = payload.styling.model_dump()
-    if payload.custom_css is not None:
-        update_dict["custom_css"] = payload.custom_css
+    if payload.custom_width_mm is not None:
+        update_dict["custom_width_mm"] = payload.custom_width_mm
+    if payload.custom_height_mm is not None:
+        update_dict["custom_height_mm"] = payload.custom_height_mm
+    update_dict["custom_css"] = ""  # raw CSS is never stored (also clears values saved by older versions)
 
-    await db.invoice_templates.update_one({"template_id": template_id}, {"$set": update_dict})
-    updated = await db.invoice_templates.find_one({"template_id": template_id})
+    await db.invoice_templates.update_one({"template_id": template_id, "tenant_id": tenant_id}, {"$set": update_dict})
+    updated = await db.invoice_templates.find_one({"template_id": template_id, "tenant_id": tenant_id})
     updated.pop("_id", None)
     return updated
 
@@ -331,14 +336,14 @@ async def delete_template(
             detail="Cannot delete the sole remaining invoice template. At least one template must remain.",
         )
 
-    await db.invoice_templates.delete_one({"template_id": template_id})
+    await db.invoice_templates.delete_one({"template_id": template_id, "tenant_id": tenant_id})
 
     # If deleted template was default, designate another as default
     if existing.get("is_default"):
         first_other = await db.invoice_templates.find_one({"tenant_id": tenant_id})
         if first_other:
             await db.invoice_templates.update_one(
-                {"template_id": first_other["template_id"]},
+                {"template_id": first_other["template_id"], "tenant_id": tenant_id},
                 {"$set": {"is_default": True}},
             )
 

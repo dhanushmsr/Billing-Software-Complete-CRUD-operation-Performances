@@ -1,10 +1,12 @@
 import uuid
+from app.services.audit import append as _audit_append
 from typing import List, Optional
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.api.deps import require_super_admin
+from app.services import audit as audit_service
 from app.db.mongodb import get_database
 from app.schemas.plan import PlanCreate, PlanUpdate, PlanResponse
 from app.schemas.tenant import TenantResponse
@@ -15,7 +17,7 @@ from app.schemas.feature import (
     CustomerOverrideRequest,
     CustomerOverrideResponse,
 )
-from app.services.license_service import license_service
+from app.services.license_service import license_service, LicenseSigningError
 from app.services.entitlement_service import (
     DEFAULT_FEATURES,
     get_tenant_entitlements_summary,
@@ -161,7 +163,7 @@ async def delete_or_archive_plan(
             {"plan_id": plan_key},
             {"$set": {"is_active": False, "updated_at": now}},
         )
-        await db.audit_logs.insert_one({
+        await _audit_append(db, "audit_logs", {
             "log_id": f"aud-{uuid.uuid4().hex[:12]}",
             "tenant_id": "platform",
             "user_id": current_user["user_id"],
@@ -176,7 +178,7 @@ async def delete_or_archive_plan(
         }
 
     await db.plans.delete_one({"plan_id": plan_key})
-    await db.audit_logs.insert_one({
+    await _audit_append(db, "audit_logs", {
         "log_id": f"aud-{uuid.uuid4().hex[:12]}",
         "tenant_id": "platform",
         "user_id": current_user["user_id"],
@@ -231,10 +233,23 @@ async def generate_offline_license(
     bound to the client's unique machine fingerprint for the offline .exe application.
     """
     clean_mch = payload.machine_fingerprint.strip().upper()
-    license_key = license_service.generate_license_key(clean_mch)
-
     now = datetime.now(timezone.utc)
     license_id = f"lic-{uuid.uuid4().hex[:12]}"
+    expires_at = now + timedelta(days=365) if payload.license_type == "STANDALONE_1YEAR" else None
+    try:
+        issued = license_service.issue_license(
+            clean_mch,
+            license_type="1YEAR" if expires_at else "LIFETIME",
+            owner_ref=payload.client_name.strip(),
+            expires_at=expires_at,
+            license_id=license_id,
+        )
+    except LicenseSigningError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="License signing key is not configured on the server.",
+        )
+    license_key = issued["token"]
 
     license_doc = {
         "license_id": license_id,
@@ -253,7 +268,7 @@ async def generate_offline_license(
     await db.offline_licenses.insert_one(license_doc)
 
     # Log audit trail
-    await db.audit_logs.insert_one({
+    await _audit_append(db, "audit_logs", {
         "log_id": f"aud-{uuid.uuid4().hex[:12]}",
         "tenant_id": "platform",
         "user_id": current_user["user_id"],
@@ -310,7 +325,7 @@ async def revoke_offline_license(
     if not result:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="License not found")
 
-    await db.audit_logs.insert_one({
+    await _audit_append(db, "audit_logs", {
         "log_id": f"aud-{uuid.uuid4().hex[:12]}",
         "tenant_id": "platform",
         "user_id": current_user["user_id"],
@@ -450,7 +465,7 @@ async def create_or_update_tenant_override(
     )
 
     # Record Audit Log
-    await db.audit_logs.insert_one({
+    await _audit_append(db, "audit_logs", {
         "log_id": f"aud-{uuid.uuid4().hex[:12]}",
         "tenant_id": tenant_id,
         "user_id": current_user["user_id"],
@@ -479,7 +494,7 @@ async def delete_tenant_override(
     if res.deleted_count == 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Override not found")
 
-    await db.audit_logs.insert_one({
+    await _audit_append(db, "audit_logs", {
         "log_id": f"aud-{uuid.uuid4().hex[:12]}",
         "tenant_id": tenant_id,
         "user_id": current_user["user_id"],
@@ -549,7 +564,7 @@ async def revoke_platform_device(
         {"device_id": device_id},
         {"$set": {"is_active": False, "revoked_at": now}},
     )
-    await db.audit_logs.insert_one({
+    await _audit_append(db, "audit_logs", {
         "log_id": f"aud-{uuid.uuid4().hex[:12]}",
         "tenant_id": device.get("tenant_id", "platform"),
         "user_id": current_user["user_id"],
@@ -559,3 +574,40 @@ async def revoke_platform_device(
         "created_at": now,
     })
     return {"message": "Device access revoked successfully", "device_id": device_id}
+
+
+@router.get("/audit-logs/verify")
+async def verify_audit_chain(
+    scope: str = Query("platform", max_length=64, description="'platform' or a tenant id"),
+    collection: str = Query("audit_logs", pattern="^(audit_logs|invoice_audit_logs)$"),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """
+    Re-computes the hash chain for a scope. `ok=false` means a record was modified, removed or reordered.
+    Store `head` somewhere the database operator cannot write (e.g. an off-platform note) to also detect truncation.
+    """
+    return await audit_service.verify_chain(db, collection, scope)
+
+
+@router.post("/audit-logs/verify")
+async def verify_audit_chain_against_checkpoint(
+    checkpoint: dict,
+    scope: str = Query("platform", max_length=64),
+    collection: str = Query("audit_logs", pattern="^(audit_logs|invoice_audit_logs)$"),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Verifies the chain AND that it has not been shortened/rewritten relative to a previously saved head {seq, hash}."""
+    return await audit_service.verify_chain(db, collection, scope, expected_head={"seq": int(checkpoint.get("seq", 0)), "hash": str(checkpoint.get("hash", ""))})
+
+
+@router.get("/audit-logs/head")
+async def audit_chain_head(
+    scope: str = Query("platform", max_length=64),
+    collection: str = Query("audit_logs", pattern="^(audit_logs|invoice_audit_logs)$"),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Current chain head: save it externally as an integrity checkpoint."""
+    return await audit_service.head(db, collection, scope)

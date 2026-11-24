@@ -24,6 +24,7 @@ import 'services/api_client.dart';
 import 'services/reports_service.dart';
 import 'services/saas_auth_service.dart';
 import 'services/offline_license_service.dart';
+import 'presentation/screens/security_setup_screen.dart';
 import 'presentation/screens/mode_select_screen.dart';
 import 'presentation/screens/offline_activation_screen.dart';
 import 'presentation/screens/offline_setup_screen.dart';
@@ -156,6 +157,9 @@ class RootGatekeeper extends StatelessWidget {
       }
       if (!authProvider.isAuthenticated) {
         return const SaasLoginScreen();
+      }
+      if (authProvider.securitySetupRequired) {
+        return const SecuritySetupScreen();
       }
       if (authProvider.currentUser?.role == 'SUPER_ADMIN') {
         return const SuperAdminScreen();

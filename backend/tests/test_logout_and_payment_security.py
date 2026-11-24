@@ -1,3 +1,4 @@
+from tests.conftest import TEST_ADMIN_EMAIL, TEST_ADMIN_PASSWORD
 import hmac
 import hashlib
 import json
@@ -11,7 +12,7 @@ async def test_server_side_logout_token_revocation(client: AsyncClient):
     # 1. Login Super Admin
     login_res = await client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.SUPER_ADMIN_EMAIL, "password": settings.SUPER_ADMIN_PASSWORD},
+        json={"email": TEST_ADMIN_EMAIL, "password": TEST_ADMIN_PASSWORD},
     )
     assert login_res.status_code == 200
     token = login_res.json()["access_token"]
@@ -33,7 +34,7 @@ async def test_server_side_logout_token_revocation(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_underpayment_attack_prevention(client: AsyncClient):
+async def test_underpayment_attack_prevention(client: AsyncClient, mock_db):
     # 1. Register vendor and create an invoice for ₹1,000.00 (100,000 cents)
     reg_res = await client.post(
         f"{settings.API_V1_STR}/auth/register-vendor",
@@ -69,17 +70,21 @@ async def test_underpayment_attack_prevention(client: AsyncClient):
     invoice_id = inv["invoice_id"]
     assert inv["total_cents"] == 100000
 
-    # 2. Attacker creates an order with only ₹1.00 (100 cents) instead of ₹1,000.00
+    # 2. Attacker asks for an order of only ₹1.00 for a ₹1,000.00 invoice -> refused at order creation.
     order_res = await client.post(
         f"{settings.API_V1_STR}/payments/razorpay/create-order",
         headers=headers,
-        json={
-            "invoice_id": invoice_id,
-            "amount_cents": 100,  # ONLY ₹1.00!
-        },
+        json={"invoice_id": invoice_id, "amount_cents": 100},
     )
-    order = order_res.json()
-    order_id = order["order_id"]
+    assert order_res.status_code == 400
+
+    # Defence in depth: even if an under-amount payment record existed (e.g. legacy data), verify must refuse it.
+    order_id = "order_legacy_underpaid"
+    await mock_db.payments.insert_one({
+        "payment_id": "pay-legacy", "tenant_id": inv["tenant_id"], "invoice_id": invoice_id,
+        "gateway_order_id": order_id, "gateway_payment_id": None, "amount_cents": 100, "currency": "INR",
+        "provider": "RAZORPAY", "status": "CREATED",
+    })
 
     # 3. Attacker signs the ₹1.00 order with valid HMAC signature
     payment_id = "pay_underpaid_999"

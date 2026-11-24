@@ -18,6 +18,7 @@ import 'package:universal_billing/presentation/screens/billing_screen.dart';
 import 'package:universal_billing/presentation/screens/mode_select_screen.dart';
 import 'package:universal_billing/services/offline_license_service.dart';
 import 'package:universal_billing/services/saas_auth_service.dart';
+import '../helpers/license_test_kit.dart';
 import '../mocks/in_memory_repositories.dart';
 
 void main() {
@@ -25,8 +26,13 @@ void main() {
   late InMemoryCatalogRepository catalogRepo;
   late InMemoryInvoiceRepository invoiceRepo;
   late InMemoryBackupRepository backupRepo;
+  late LicenseTestKit licenseKit;
+  late String licenseToken;
+  const testMachine = 'MCH-TEST-MCH1-2026';
 
-  setUp(() {
+  setUp(() async {
+    licenseKit = await LicenseTestKit.create();
+    licenseToken = await licenseKit.issue(testMachine);
     businessRepo = InMemoryBusinessRepository();
     catalogRepo = InMemoryCatalogRepository();
     invoiceRepo = InMemoryInvoiceRepository(catalogRepo);
@@ -38,15 +44,13 @@ void main() {
   });
 
   Widget buildTestApp({AppMode mode = AppMode.offlineStandalone, BusinessProfile? profile}) {
-    final licenseService = OfflineLicenseService(businessRepo);
+    final licenseService = licenseKit.service(businessRepo);
     final saasAuthService = SaasAuthService(businessRepo);
 
     if (profile != null) {
       businessRepo.saveProfile(profile);
-      const mch = 'MCH-TEST-MCH1-2026';
-      businessRepo.setSystemMetadata('cached_machine_fingerprint', mch);
-      final key = OfflineLicenseService.generateKeyForMachine(mch);
-      licenseService.activateWithKey(key);
+      businessRepo.setSystemMetadata('cached_machine_fingerprint', testMachine);
+      businessRepo.setSystemMetadata('license_token', licenseToken); // signed by the test key pair
     }
     if (mode == AppMode.offlineStandalone) {
       businessRepo.setSystemMetadata('app_mode', 'offlineStandalone');

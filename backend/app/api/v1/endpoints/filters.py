@@ -92,5 +92,5 @@ async def delete_filter_preset(
     if current_user.get("role") not in ["SUPER_ADMIN", "VENDOR_OWNER"] and preset.get("user_id") != current_user.get("user_id"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot delete preset created by another user")
 
-    await db.filter_presets.delete_one({"preset_id": preset_id})
+    await db.filter_presets.delete_one({"preset_id": preset_id, "tenant_id": tenant_id})
     return {"message": "Filter preset deleted successfully", "preset_id": preset_id}

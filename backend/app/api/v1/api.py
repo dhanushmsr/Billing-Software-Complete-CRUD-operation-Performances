@@ -1,5 +1,7 @@
 from fastapi import APIRouter
 from app.api.v1.endpoints import (
+    customers,
+    backups,
     auth,
     super_admin,
     tenants,
@@ -41,3 +43,5 @@ api_router.include_router(invoice_templates.router, prefix="/invoice-templates",
 api_router.include_router(filters.router, prefix="/filters", tags=["Advanced Filter Presets"])
 api_router.include_router(devices.router, prefix="/devices", tags=["Enterprise Device Security & Anti-Sharing"])
 
+api_router.include_router(customers.router, prefix="/customers", tags=["Customers & Balances"])
+api_router.include_router(backups.router, prefix="/backups", tags=["Encrypted Backups & Restore"])

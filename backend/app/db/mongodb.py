@@ -31,11 +31,11 @@ async def connect_to_mongo(uri: Optional[str] = None, db_name: Optional[str] = N
     In PRODUCTION: Must connect to verified MongoDB instance and create indexes. Failure aborts startup.
     In DEV/TEST: Falls back to MongoMock only if MongoDB is unavailable and not in production.
     """
-    connection_uri = uri or settings.MONGODB_URL
+    connection_uri = uri or settings.MONGODB_URL or "mongodb://localhost:27017"
     database_name = db_name or settings.MONGODB_DB_NAME
 
     if settings.is_production:
-        if not connection_uri or connection_uri == "mongodb://localhost:27017":
+        if not settings.MONGODB_URL and not uri:
             db_manager.last_error = "MONGODB_URL environment variable is required in production."
             raise RuntimeError(db_manager.last_error)
 
@@ -123,6 +123,29 @@ async def close_mongo_connection():
         db_manager.is_connected = False
 
 
+async def _ensure_index(coll, keys, **kwargs):
+    """
+    Creates an index; if an index with the same keys but different options already exists
+    (e.g. the old non-unique idempotency index), replaces it. Never lets one failure stop the rest.
+    """
+    try:
+        await coll.create_index(keys, **kwargs)
+    except Exception as exc:
+        code = getattr(exc, "code", None)
+        if code in (85, 86):
+            try:
+                wanted = [(k, d) for k, d in keys]
+                for name, info in (await coll.index_information()).items():
+                    if name != "_id_" and [tuple(x) for x in info.get("key", [])] == wanted:
+                        await coll.drop_index(name)
+                await coll.create_index(keys, **kwargs)
+                return
+            except Exception as exc2:
+                print(f"Index replace failed on {coll.name}: {type(exc2).__name__}")
+                return
+        print(f"Index creation note ({coll.name}): {type(exc).__name__}")
+
+
 async def create_indexes(db: AsyncIOMotorDatabase):
     """
     Ensures compound indexes for multi-tenant isolation, idempotency, and high-performance querying.
@@ -162,8 +185,23 @@ async def create_indexes(db: AsyncIOMotorDatabase):
         # Invoices (tenant isolated: Invoice number must be unique PER TENANT)
         await db.invoices.create_indexes([
             IndexModel([("tenant_id", ASCENDING), ("invoice_number", ASCENDING)], unique=True),
-            IndexModel([("tenant_id", ASCENDING), ("idempotency_key", ASCENDING)], sparse=True),
             IndexModel([("tenant_id", ASCENDING), ("created_at", ASCENDING)]),
+        ])
+
+        # One invoice per (tenant, idempotency key): a duplicate/concurrent request cannot create a second one.
+        await _ensure_index(
+            db.invoices, [("tenant_id", ASCENDING), ("idempotency_key", ASCENDING)],
+            unique=True, name="uniq_tenant_idempotency",
+            partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        )
+        # A given logical stock movement (e.g. "return of invoice X, product Y") can be recorded once.
+        await _ensure_index(
+            db.stock_movements, [("tenant_id", ASCENDING), ("idempotency_ref", ASCENDING)],
+            unique=True, name="uniq_tenant_movement_ref",
+            partialFilterExpression={"idempotency_ref": {"$type": "string"}},
+        )
+        await db.stock_movements.create_indexes([
+            IndexModel([("tenant_id", ASCENDING), ("reference_id", ASCENDING)]),
         ])
 
         # Stock movements (audit log)
@@ -189,10 +227,52 @@ async def create_indexes(db: AsyncIOMotorDatabase):
             IndexModel([("created_at", ASCENDING)]),
         ])
 
-        # Audit logs
+        await db.sessions.create_indexes([
+            IndexModel([("session_id", ASCENDING)], unique=True),
+            IndexModel([("user_id", ASCENDING), ("revoked", ASCENDING)]),
+            IndexModel([("absolute_expires_at", ASCENDING)], expireAfterSeconds=60 * 60 * 24 * 30),
+        ])
+        await db.refresh_tokens.create_indexes([
+            IndexModel([("token_hash", ASCENDING)], unique=True),
+            IndexModel([("session_id", ASCENDING)]),
+            IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0),
+        ])
+        await db.password_resets.create_indexes([
+            IndexModel([("token_hash", ASCENDING)], unique=True),
+            IndexModel([("user_id", ASCENDING)]),
+            IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0),
+        ])
+        await _ensure_index(db.tenant_settings, [("tenant_id", ASCENDING)], unique=True, name="uniq_tenant_settings")
+        await db.customers.create_indexes([
+            IndexModel([("tenant_id", ASCENDING), ("customer_id", ASCENDING)], unique=True),
+            IndexModel([("tenant_id", ASCENDING), ("phone_idx", ASCENDING)]),
+            IndexModel([("tenant_id", ASCENDING), ("name", ASCENDING)]),
+        ])
+        await db.invoice_payments.create_indexes([IndexModel([("tenant_id", ASCENDING), ("invoice_id", ASCENDING), ("created_at", ASCENDING)])])
+        await _ensure_index(
+            db.invoice_payments, [("tenant_id", ASCENDING), ("idempotency_key", ASCENDING)],
+            unique=True, name="uniq_tenant_payment_key", partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        )
+        await db.invoices.create_indexes([
+            IndexModel([("tenant_id", ASCENDING), ("customer_id", ASCENDING), ("status", ASCENDING)]),
+            IndexModel([("tenant_id", ASCENDING), ("customer_phone_idx", ASCENDING)]),
+        ])
+        await db.backups.create_indexes([IndexModel([("tenant_id", ASCENDING), ("backup_id", ASCENDING)], unique=True),
+                                         IndexModel([("tenant_id", ASCENDING), ("created_at", ASCENDING)])])
+        await db.backup_chunks.create_indexes([IndexModel([("tenant_id", ASCENDING), ("backup_id", ASCENDING), ("idx", ASCENDING)], unique=True)])
+        await db.restore_tokens.create_indexes([IndexModel([("token_hash", ASCENDING)], unique=True),
+                                                IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0)])
+        await db.system_state.create_indexes([IndexModel([("key", ASCENDING)], unique=True)])
+
+        # Audit logs: tamper-evident chain, one record per (scope, seq)
         await db.audit_logs.create_indexes([
             IndexModel([("tenant_id", ASCENDING), ("created_at", ASCENDING)]),
         ])
+        for _coll in (db.audit_logs, db.invoice_audit_logs):
+            await _ensure_index(
+                _coll, [("scope", ASCENDING), ("seq", ASCENDING)],
+                unique=True, name="uniq_scope_seq", partialFilterExpression={"seq": {"$gt": 0}},
+            )
     except Exception as e:
         # Non-fatal if index creation in mock/development triggers known mock limitations
         print(f"Index creation note: {type(e).__name__}")

@@ -119,6 +119,36 @@ DEFAULT_FEATURES: List[Dict[str, Any]] = [
 ]
 
 
+def _aware(dt):
+    """MongoDB may return naive datetimes; treat them as UTC so comparisons never raise."""
+    if dt is not None and getattr(dt, "tzinfo", None) is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+async def subscription_state(db: AsyncIOMotorDatabase, tenant_id: str) -> str:
+    """
+    ACTIVE   - paid/trial period valid (or no end date recorded)
+    GRACE    - period ended less than SUBSCRIPTION_GRACE_DAYS ago: everything still works
+    EXPIRED  - past grace, or status CANCELLED/EXPIRED/SUSPENDED: plan features off, tenant is read-only (data is never deleted)
+    """
+    from datetime import timedelta
+    from app.core.config import settings
+
+    sub = await db.subscriptions.find_one({"tenant_id": tenant_id})
+    if not sub:
+        return "ACTIVE"
+    if str(sub.get("status", "ACTIVE")).upper() in ("CANCELLED", "EXPIRED", "SUSPENDED"):
+        return "EXPIRED"
+    end = _aware(sub.get("current_period_end") or sub.get("trial_ends_at"))
+    if end is None:
+        return "ACTIVE"
+    now = datetime.now(timezone.utc)
+    if now <= end:
+        return "ACTIVE"
+    return "GRACE" if now <= end + timedelta(days=settings.SUBSCRIPTION_GRACE_DAYS) else "EXPIRED"
+
+
 async def is_feature_enabled_for_tenant(
     db: AsyncIOMotorDatabase,
     tenant_id: str,
@@ -130,12 +160,11 @@ async def is_feature_enabled_for_tenant(
     2. Customer-specific override (grant or revocation with expiration).
     3. Subscription plan included features.
     """
-    # Resolve shorthand feature alias if needed (e.g. 'excel_import' -> 'inventory.excel_import')
+    # Resolve shorthand alias (e.g. 'excel_import' -> 'inventory.excel_import') only when it is unambiguous.
     if "." not in feature_id:
-        for f in DEFAULT_FEATURES:
-            if f["feature_id"].endswith(f".{feature_id}") or f["feature_id"] == feature_id:
-                feature_id = f["feature_id"]
-                break
+        matches = [f["feature_id"] for f in DEFAULT_FEATURES if f["feature_id"].endswith(f".{feature_id}") or f["feature_id"] == feature_id]
+        if len(matches) == 1:
+            feature_id = matches[0]
 
     # 1. Global Platform Feature Switch
     feature = await db.feature_registry.find_one({"feature_id": feature_id})
@@ -148,7 +177,7 @@ async def is_feature_enabled_for_tenant(
         "feature_id": feature_id,
     })
     if override:
-        exp = override.get("expires_at")
+        exp = _aware(override.get("expires_at"))
         if exp and datetime.now(timezone.utc) > exp:
             # Expired override, fall back to plan
             pass
@@ -165,8 +194,18 @@ async def is_feature_enabled_for_tenant(
     if not plan:
         return False
 
+    # A lapsed subscription (past its grace period) no longer grants plan features; overrides above still apply.
+    if await subscription_state(db, tenant_id) == "EXPIRED":
+        return False
+
     plan_features = plan.get("features", [])
-    return (feature_id in plan_features) or ("*" in plan_features)
+    if feature_id in plan_features:
+        return True
+    # '*' grants every REGISTERED feature, never an arbitrary string
+    known = {f["feature_id"] for f in DEFAULT_FEATURES}
+    if not known.intersection({feature_id}):
+        known.update([f["feature_id"] async for f in db.feature_registry.find({}, {"feature_id": 1})])
+    return "*" in plan_features and feature_id in known
 
 
 async def get_tenant_entitlements_summary(
@@ -202,7 +241,7 @@ async def get_tenant_entitlements_summary(
         # Override check
         if f_id in overrides:
             ov = overrides[f_id]
-            exp = ov.get("expires_at")
+            exp = _aware(ov.get("expires_at"))
             if not exp or now <= exp:
                 entitlements[f_id] = bool(ov.get("is_enabled", True))
                 continue

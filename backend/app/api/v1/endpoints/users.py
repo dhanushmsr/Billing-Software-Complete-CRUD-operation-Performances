@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.api.deps import get_tenant_context, require_vendor_owner, check_manager_quota
-from app.core.security import hash_password
+from app.core.security import hash_password, validate_password_strength
+from app.services.pwned import is_breached
 from app.db.mongodb import get_database
 from app.schemas.user import (
     UserCreate,
@@ -52,6 +53,18 @@ async def list_tenant_users(
     return users
 
 
+
+async def _validate_branches(db, tenant_id: str, branch_ids) -> None:
+    """Staff can only be assigned to branches that exist in the owner's own business."""
+    if not branch_ids:
+        return
+    tenant = await db.tenants.find_one({"tenant_id": tenant_id}) or {}
+    valid = {b.get("branch_id") for b in tenant.get("branches", [])}
+    unknown = [b for b in branch_ids if b not in valid]
+    if unknown:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown branch id for this business")
+
+
 @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def create_tenant_user(
     payload: UserCreate,
@@ -70,6 +83,7 @@ async def create_tenant_user(
             detail=f"Role must be one of {VALID_ROLES}",
         )
 
+    await _validate_branches(db, tenant_id, payload.branch_ids)
     existing = await db.users.find_one({"email": payload.email.lower()})
     if existing:
         raise HTTPException(
@@ -94,6 +108,13 @@ async def create_tenant_user(
         elif role == "CUSTOM" and payload.custom_role_id:
             cr = await db.custom_roles.find_one({"role_id": payload.custom_role_id, "tenant_id": tenant_id})
             permissions = cr.get("permissions", []) if cr else []
+
+    pw_problems = validate_password_strength(payload.password)
+    if pw_problems:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password " + "; ".join(pw_problems))
+
+    if await is_breached(payload.password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This password has appeared in a known data breach.")
 
     user_doc = {
         "user_id": user_id,
@@ -145,6 +166,7 @@ async def update_tenant_user(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role")
         update_data["role"] = payload.role.upper()
     if payload.branch_ids is not None:
+        await _validate_branches(db, tenant_id, payload.branch_ids)
         update_data["branch_ids"] = payload.branch_ids
     if payload.permissions is not None:
         update_data["permissions"] = payload.permissions
@@ -154,8 +176,15 @@ async def update_tenant_user(
         update_data["custom_role_id"] = payload.custom_role_id
     if payload.is_active is not None:
         update_data["is_active"] = payload.is_active
-    if payload.password is not None and len(payload.password) >= 6:
+    if payload.password is not None:
+        pw_problems = validate_password_strength(payload.password)
+        if pw_problems:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password " + "; ".join(pw_problems))
+        if await is_breached(payload.password):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This password has appeared in a known data breach.")
         update_data["hashed_password"] = hash_password(payload.password)
+        update_data["password_changed_at"] = datetime.now(timezone.utc)
+        update_data["last_logout_all_at"] = datetime.now(timezone.utc)  # end that user's existing sessions
 
     if not update_data:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")

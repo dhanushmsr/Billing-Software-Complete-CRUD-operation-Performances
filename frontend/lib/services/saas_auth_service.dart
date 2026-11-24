@@ -1,7 +1,15 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import '../domain/repositories/i_business_repository.dart';
 import 'api_client.dart';
+
+/// Thrown by [SaasAuthService.login] when the account has MFA enabled. Carry [mfaToken] to
+/// [SaasAuthService.completeMfaLogin] together with a TOTP code or a recovery code.
+class MfaRequiredException implements Exception {
+  final String mfaToken;
+  MfaRequiredException(this.mfaToken);
+  @override
+  String toString() => 'Multi-factor verification required';
+}
 
 class SaasAuthUser {
   final String userId;
@@ -10,6 +18,9 @@ class SaasAuthUser {
   final String role;
   final String? tenantId;
   final List<String> permissions;
+  // Session-state flags from the server; never persisted.
+  final bool mustChangePassword;
+  final bool mfaEnrollmentRequired;
 
   SaasAuthUser({
     required this.userId,
@@ -18,6 +29,8 @@ class SaasAuthUser {
     required this.role,
     this.tenantId,
     this.permissions = const [],
+    this.mustChangePassword = false,
+    this.mfaEnrollmentRequired = false,
   });
 
   factory SaasAuthUser.fromMap(Map<String, dynamic> map) {
@@ -28,6 +41,8 @@ class SaasAuthUser {
       role: map['role'] as String? ?? 'CASHIER',
       tenantId: map['tenant_id'] as String?,
       permissions: (map['permissions'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
+      mustChangePassword: map['must_change_password'] == true,
+      mfaEnrollmentRequired: map['mfa_enrollment_required'] == true,
     );
   }
 
@@ -46,13 +61,19 @@ class SaasAuthUser {
 class SaasAuthService {
   final IBusinessRepository _businessRepo;
   final ApiClient apiClient;
+  // Tokens live in memory only. They are never written to SQLite/IndexedDB/localStorage, so a
+  // copied or inspected local database cannot yield a usable credential. Trade-off: the user signs
+  // in again after the app is restarted (native secure-storage persistence is a planned follow-up).
   String? _inMemoryToken;
+  String? _refreshToken;
   SaasAuthUser? _inMemoryUser;
 
   SaasAuthService(
     this._businessRepo, {
     ApiClient? client,
-  }) : apiClient = client ?? ApiClient();
+  }) : apiClient = client ?? ApiClient() {
+    apiClient.onUnauthorized = refreshSession;
+  }
 
   String get baseUrl => apiClient.baseUrl;
 
@@ -62,7 +83,17 @@ class SaasAuthService {
     }
   }
 
-  /// Logs in via FastAPI backend and saves token and user profile locally.
+  SaasAuthUser _applySession(Map<String, dynamic> response) {
+    final token = response['access_token'] as String;
+    final user = SaasAuthUser.fromMap(response);
+    _inMemoryToken = token;
+    _refreshToken = response['refresh_token'] as String?;
+    _inMemoryUser = user;
+    apiClient.setAuthToken(token);
+    return user;
+  }
+
+  /// Step 1 of login. Throws [MfaRequiredException] when a second factor is needed.
   Future<SaasAuthUser> login({required String email, required String password}) async {
     final response = await apiClient.post(
       '/auth/login',
@@ -72,25 +103,77 @@ class SaasAuthService {
     if (response is! Map<String, dynamic>) {
       throw Exception('Invalid login response from server');
     }
-
-    final token = response['access_token'] as String;
-    final user = SaasAuthUser.fromMap(response);
-
-    _inMemoryToken = token;
-    _inMemoryUser = user;
-    apiClient.setAuthToken(token);
-
-    // Persist session tokens and user profile
-    await _businessRepo.setSystemMetadata('saas_access_token', token);
-    await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
-    if (user.tenantId != null) {
-      await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
+    if (response['mfa_required'] == true) {
+      throw MfaRequiredException(response['mfa_token'] as String);
     }
-
-    return user;
+    return _applySession(response);
   }
 
-  /// Registers a new vendor tenant on the cloud backend.
+  /// Step 2 of login: a 6-digit authenticator code, or a one-time recovery code.
+  Future<SaasAuthUser> completeMfaLogin({required String mfaToken, String? code, String? recoveryCode}) async {
+    final response = await apiClient.post('/auth/mfa/login', body: {
+      'mfa_token': mfaToken,
+      if (code != null && code.isNotEmpty) 'code': code.trim(),
+      if (recoveryCode != null && recoveryCode.isNotEmpty) 'recovery_code': recoveryCode.trim(),
+    });
+    if (response is! Map<String, dynamic>) {
+      throw Exception('Invalid login response from server');
+    }
+    return _applySession(response);
+  }
+
+  /// Exchanges the refresh token for a new pair. Returns false if the session cannot be renewed.
+  Future<bool> refreshSession() async {
+    final rt = _refreshToken;
+    if (rt == null || rt.isEmpty) return false;
+    try {
+      final response = await apiClient.post('/auth/refresh', body: {'refresh_token': rt});
+      if (response is! Map<String, dynamic>) return false;
+      _inMemoryToken = response['access_token'] as String;
+      _refreshToken = response['refresh_token'] as String?;
+      apiClient.setAuthToken(_inMemoryToken);
+      return true;
+    } catch (_) {
+      _inMemoryToken = null;
+      _refreshToken = null;
+      apiClient.setAuthToken(null);
+      return false;
+    }
+  }
+
+  /// Asks the server to email a one-time reset code. Always succeeds from the caller's point of
+  /// view (the server never reveals whether the address has an account).
+  Future<void> requestPasswordReset(String email) async {
+    await apiClient.post('/auth/forgot-password', body: {'email': email.trim()});
+  }
+
+  /// Sets a new password using the emailed code. All existing sessions are ended by the server.
+  Future<void> resetPassword({required String code, required String newPassword}) async {
+    await apiClient.post('/auth/reset-password', body: {'token': code.trim(), 'new_password': newPassword});
+  }
+
+  Future<void> changePassword({required String currentPassword, required String newPassword}) async {
+    await apiClient.post('/auth/change-password',
+        body: {'current_password': currentPassword, 'new_password': newPassword});
+    // The server ends every session on a password change; the user signs in again.
+    _inMemoryToken = null;
+    _refreshToken = null;
+    _inMemoryUser = null;
+    apiClient.setAuthToken(null);
+  }
+
+  /// Starts MFA enrollment: returns {secret, otpauth_uri}. Show the secret once.
+  Future<Map<String, dynamic>> mfaEnroll(String password) async {
+    final r = await apiClient.post('/auth/mfa/enroll', body: {'password': password});
+    return Map<String, dynamic>.from(r as Map);
+  }
+
+  /// Confirms enrollment; returns the one-time recovery codes (shown once).
+  Future<List<String>> mfaVerifyEnrollment(String code) async {
+    final r = await apiClient.post('/auth/mfa/verify-enrollment', body: {'code': code.trim()});
+    return ((r as Map)['recovery_codes'] as List).map((e) => e.toString()).toList();
+  }
+
   Future<SaasAuthUser> registerVendor({
     required String businessName,
     required String email,
@@ -119,20 +202,7 @@ class SaasAuthService {
       throw Exception('Invalid registration response from server');
     }
 
-    final token = response['access_token'] as String;
-    final user = SaasAuthUser.fromMap(response);
-
-    _inMemoryToken = token;
-    _inMemoryUser = user;
-    apiClient.setAuthToken(token);
-
-    await _businessRepo.setSystemMetadata('saas_access_token', token);
-    await _businessRepo.setSystemMetadata('saas_user_profile', jsonEncode(user.toMap()));
-    if (user.tenantId != null) {
-      await _businessRepo.setSystemMetadata('saas_tenant_id', user.tenantId!);
-    }
-
-    return user;
+    return _applySession(response);
   }
 
   /// Requests Windows Standalone .exe download and registers license key request.
@@ -164,48 +234,31 @@ class SaasAuthService {
     };
   }
 
-  /// Retrieves stored session JWT token and restores it on ApiClient.
+  /// The in-memory access token, if a session is active in this app run.
   Future<String?> getStoredToken() async {
-    try {
-      final token = await _businessRepo.getSystemMetadata('saas_access_token');
-      final effectiveToken = token ?? _inMemoryToken;
-      if (effectiveToken != null && effectiveToken.isNotEmpty) {
-        apiClient.setAuthToken(effectiveToken);
-      }
-      return effectiveToken;
-    } catch (_) {
-      return _inMemoryToken;
-    }
+    final t = _inMemoryToken;
+    if (t != null && t.isNotEmpty) apiClient.setAuthToken(t);
+    return t;
   }
 
-  /// Retrieves stored user session.
-  Future<SaasAuthUser?> getStoredUser() async {
-    try {
-      final userJson = await _businessRepo.getSystemMetadata('saas_user_profile');
-      if (userJson != null && userJson.isNotEmpty) {
-        final map = jsonDecode(userJson) as Map<String, dynamic>;
-        return SaasAuthUser.fromMap(map);
-      }
-    } catch (_) {}
-    return _inMemoryUser;
-  }
+  Future<SaasAuthUser?> getStoredUser() async => _inMemoryUser;
 
-  /// Clears local storage and invokes server-side token revocation.
+  /// Ends the server-side session (revokes access + refresh tokens) and wipes local state.
   Future<void> logout() async {
-    final token = await getStoredToken();
-    if (token != null && token.isNotEmpty) {
+    if (_inMemoryToken != null && _inMemoryToken!.isNotEmpty) {
       try {
         await apiClient.post('/auth/logout');
       } catch (_) {}
     }
 
     _inMemoryToken = null;
+    _refreshToken = null;
     _inMemoryUser = null;
     apiClient.setAuthToken(null);
     await clearLocalSession();
   }
 
-  /// Wipes all local session keys completely.
+  /// Removes any session keys left by older app versions (which stored the token in local storage).
   Future<void> clearLocalSession() async {
     await _businessRepo.setSystemMetadata('saas_access_token', '');
     await _businessRepo.setSystemMetadata('saas_user_profile', '');
