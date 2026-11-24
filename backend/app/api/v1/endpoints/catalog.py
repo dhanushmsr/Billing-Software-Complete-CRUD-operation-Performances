@@ -1,11 +1,15 @@
+import re
 import uuid
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from pymongo.errors import DuplicateKeyError
 
 from app.api.deps import get_tenant_context, require_permission
 from app.db.mongodb import get_database
+from app.services import inventory as inv
+from app.services.authz import user_has_permission
 from app.schemas.catalog import (
     CategoryCreate,
     CategoryResponse,
@@ -15,6 +19,22 @@ from app.schemas.catalog import (
 )
 
 router = APIRouter()
+
+ADJUSTMENT_TYPES = {"MANUAL_ADJUSTMENT", "DAMAGE_WRITE_OFF", "PURCHASE_RECEIPT", "STOCK_COUNT", "SUPPLIER_RETURN"}
+
+
+def _resp(doc: Dict[str, Any], user: dict) -> ProductResponse:
+    """Purchase cost is only shown to users with catalog:view_cost (owners, and managers with catalog:*)."""
+    return ProductResponse(
+        product_id=doc["product_id"], tenant_id=doc["tenant_id"], category_id=doc.get("category_id", ""), sku=doc["sku"],
+        barcode=doc.get("barcode", ""), name_en=doc["name_en"], name_secondary=doc.get("name_secondary", ""),
+        unit=doc.get("unit", "PCS"), unit_price_cents=doc["unit_price_cents"],
+        purchase_price_cents=doc.get("purchase_price_cents", 0) if user_has_permission(user, "catalog:view_cost") else 0,
+        tax_rate_basis_points=doc.get("tax_rate_basis_points", 0), tax_inclusive=doc.get("tax_inclusive", True),
+        stock_quantity=doc.get("stock_quantity", 0), min_stock_alert=doc.get("min_stock_alert", 10),
+        is_active=doc.get("is_active", True), industry_attributes=doc.get("industry_attributes", {}),
+        created_at=doc["created_at"], updated_at=doc.get("updated_at", doc["created_at"]),
+    )
 
 
 # ---------------- Categories ----------------
@@ -65,53 +85,35 @@ async def create_category(
 
 @router.get("/products", response_model=List[ProductResponse])
 async def list_products(
-    search: Optional[str] = None,
-    category_id: Optional[str] = None,
+    search: Optional[str] = Query(None, max_length=100),
+    category_id: Optional[str] = Query(None, max_length=64),
     low_stock_only: bool = False,
-    limit: int = 100,
-    skip: int = 0,
+    limit: int = Query(100, ge=1, le=200),
+    skip: int = Query(0, ge=0, le=100_000),
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
-    _: dict = Depends(require_permission("catalog:read")),
+    current_user: dict = Depends(require_permission("catalog:read")),
 ):
-    """Lists products for current tenant with search, category filtering, and low stock alert."""
-    query = {"tenant_id": tenant_id, "is_active": True}
+    """Lists active products for the tenant with search, category filter and low-stock filter."""
+    query: Dict[str, Any] = {"tenant_id": tenant_id, "is_active": True}
     if category_id:
         query["category_id"] = category_id
     if search:
-        query["$or"] = [
-            {"name_en": {"$regex": search, "$options": "i"}},
-            {"name_secondary": {"$regex": search, "$options": "i"}},
-            {"sku": {"$regex": search, "$options": "i"}},
-            {"barcode": {"$regex": search, "$options": "i"}},
-        ]
+        safe = re.escape(search)  # user text is data, never a regex
+        query["$or"] = [{f: {"$regex": safe, "$options": "i"}} for f in ("name_en", "name_secondary", "sku", "barcode")]
     if low_stock_only:
         query["$expr"] = {"$lte": ["$stock_quantity", "$min_stock_alert"]}
-
     cursor = db.products.find(query).skip(skip).limit(limit).sort("name_en", 1)
-    products = []
-    async for p in cursor:
-        products.append(ProductResponse(
-            product_id=p["product_id"],
-            tenant_id=p["tenant_id"],
-            category_id=p.get("category_id", ""),
-            sku=p["sku"],
-            barcode=p.get("barcode", ""),
-            name_en=p["name_en"],
-            name_secondary=p.get("name_secondary", ""),
-            unit=p.get("unit", "PCS"),
-            unit_price_cents=p["unit_price_cents"],
-            purchase_price_cents=p.get("purchase_price_cents", 0),
-            tax_rate_basis_points=p.get("tax_rate_basis_points", 0),
-            tax_inclusive=p.get("tax_inclusive", True),
-            stock_quantity=p.get("stock_quantity", 0),
-            min_stock_alert=p.get("min_stock_alert", 10),
-            is_active=p.get("is_active", True),
-            industry_attributes=p.get("industry_attributes", {}),
-            created_at=p["created_at"],
-            updated_at=p["updated_at"],
-        ))
-    return products
+    return [_resp(p, current_user) async for p in cursor]
+
+
+async def _barcode_taken(db, tenant_id: str, barcode: str, except_product: Optional[str] = None) -> bool:
+    if not barcode:
+        return False
+    q: Dict[str, Any] = {"tenant_id": tenant_id, "barcode": barcode}
+    if except_product:
+        q["product_id"] = {"$ne": except_product}
+    return await db.products.find_one(q, {"_id": 1}) is not None
 
 
 @router.post("/products", response_model=ProductResponse, status_code=status.HTTP_201_CREATED)
@@ -134,6 +136,18 @@ async def create_product(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"SKU '{payload.sku}' already exists in your inventory",
         )
+    if await _barcode_taken(db, tenant_id, (payload.barcode or "").strip()):
+        raise HTTPException(status_code=400, detail="This barcode already belongs to another product")
+
+    # Subscription product limit (fail closed if the plan cannot be resolved)
+    tenant = await db.tenants.find_one({"tenant_id": tenant_id}) or {}
+    plan = await db.plans.find_one({"plan_id": tenant.get("plan_id") or "basic"})
+    if not plan:
+        raise HTTPException(status_code=503, detail="Your subscription plan could not be determined. Contact support.")
+    max_products = int(plan.get("max_products", 0))
+    if max_products and await db.products.count_documents({"tenant_id": tenant_id}) >= max_products:
+        raise HTTPException(status_code=403, detail={"code": "SUBSCRIPTION_LIMIT_EXCEEDED",
+                            "message": f"Plan limit reached: maximum {max_products} products. Upgrade your plan to add more."})
 
     product_id = f"prd-{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc)
@@ -143,7 +157,7 @@ async def create_product(
         "tenant_id": tenant_id,
         "category_id": payload.category_id or "",
         "sku": payload.sku.strip(),
-        "barcode": payload.barcode or "",
+        "barcode": (payload.barcode or "").strip(),
         "name_en": payload.name_en.strip(),
         "name_secondary": payload.name_secondary or "",
         "unit": payload.unit or "PCS",
@@ -158,23 +172,20 @@ async def create_product(
         "created_at": now,
         "updated_at": now,
     }
-    await db.products.insert_one(doc)
+    try:
+        await db.products.insert_one(doc)
+    except DuplicateKeyError:
+        raise HTTPException(status_code=400, detail=f"SKU '{payload.sku}' already exists in your inventory")
 
     # Record initial stock audit log if quantity > 0
     if payload.stock_quantity > 0:
-        await db.stock_movements.insert_one({
-            "movement_id": f"sm-{uuid.uuid4().hex[:12]}",
-            "tenant_id": tenant_id,
-            "product_id": product_id,
-            "quantity_delta": payload.stock_quantity,
-            "movement_type": "INITIAL",
-            "reference_id": "INIT",
-            "notes": "Initial inventory setup",
-            "user_id": current_user["user_id"],
-            "created_at": now,
-        })
+        await inv.record_movement(
+            db, tenant_id=tenant_id, product_id=product_id, delta=payload.stock_quantity, movement_type="INITIAL",
+            reference="INIT", invoice_id="", user_id=current_user["user_id"], notes="Initial inventory setup",
+            idempotency_ref=f"{product_id}:INITIAL",
+        )
 
-    return ProductResponse(**doc)
+    return _resp(doc, current_user)
 
 
 @router.put("/products/{product_id}", response_model=ProductResponse)
@@ -183,12 +194,16 @@ async def update_product(
     payload: ProductUpdate,
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
-    _: dict = Depends(require_permission("catalog:write")),
+    current_user: dict = Depends(require_permission("catalog:write")),
 ):
-    """Updates product information and industry attributes."""
+    """Updates product information. Stock is NOT editable here: use adjust-stock so every change is in the ledger."""
     update_data = {k: v for k, v in payload.model_dump().items() if v is not None}
     if not update_data:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")
+    if "barcode" in update_data:
+        update_data["barcode"] = update_data["barcode"].strip()
+        if await _barcode_taken(db, tenant_id, update_data["barcode"], except_product=product_id):
+            raise HTTPException(status_code=400, detail="This barcode already belongs to another product")
 
     update_data["updated_at"] = datetime.now(timezone.utc)
 
@@ -200,26 +215,7 @@ async def update_product(
     if not result:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found in tenant")
 
-    return ProductResponse(
-        product_id=result["product_id"],
-        tenant_id=result["tenant_id"],
-        category_id=result.get("category_id", ""),
-        sku=result["sku"],
-        barcode=result.get("barcode", ""),
-        name_en=result["name_en"],
-        name_secondary=result.get("name_secondary", ""),
-        unit=result.get("unit", "PCS"),
-        unit_price_cents=result["unit_price_cents"],
-        purchase_price_cents=result.get("purchase_price_cents", 0),
-        tax_rate_basis_points=result.get("tax_rate_basis_points", 0),
-        tax_inclusive=result.get("tax_inclusive", True),
-        stock_quantity=result.get("stock_quantity", 0),
-        min_stock_alert=result.get("min_stock_alert", 10),
-        is_active=result.get("is_active", True),
-        industry_attributes=result.get("industry_attributes", {}),
-        created_at=result["created_at"],
-        updated_at=result["updated_at"],
-    )
+    return _resp(result, current_user)
 
 
 @router.get("/products/{product_id}", response_model=ProductResponse)
@@ -227,33 +223,14 @@ async def get_product(
     product_id: str,
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
-    _: dict = Depends(require_permission("catalog:read")),
+    current_user: dict = Depends(require_permission("catalog:read")),
 ):
     """Retrieves single product details by product_id scoped to tenant."""
     prod = await db.products.find_one({"product_id": product_id, "tenant_id": tenant_id})
     if not prod:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
-    return ProductResponse(
-        product_id=prod["product_id"],
-        tenant_id=prod["tenant_id"],
-        category_id=prod.get("category_id", ""),
-        sku=prod["sku"],
-        barcode=prod.get("barcode", ""),
-        name_en=prod["name_en"],
-        name_secondary=prod.get("name_secondary", ""),
-        unit=prod.get("unit", "PCS"),
-        unit_price_cents=prod["unit_price_cents"],
-        purchase_price_cents=prod.get("purchase_price_cents", 0),
-        tax_rate_basis_points=prod.get("tax_rate_basis_points", 0),
-        tax_inclusive=prod.get("tax_inclusive", True),
-        stock_quantity=prod.get("stock_quantity", 0),
-        min_stock_alert=prod.get("min_stock_alert", 10),
-        is_active=prod.get("is_active", True),
-        industry_attributes=prod.get("industry_attributes", {}),
-        created_at=prod["created_at"],
-        updated_at=prod.get("updated_at", prod["created_at"]),
-    )
+    return _resp(prod, current_user)
 
 
 @router.delete("/products/{product_id}")
@@ -278,65 +255,56 @@ async def delete_product(
 @router.post("/products/{product_id}/adjust-stock", response_model=ProductResponse)
 async def adjust_product_stock(
     product_id: str,
-    quantity_delta: int = Query(..., description="Positive to add, negative to deduct"),
-    movement_type: str = Query("MANUAL_ADJUSTMENT", description="MANUAL_ADJUSTMENT, DAMAGE_WRITE_OFF, PURCHASE_RECEIPT"),
-    notes: str = Query("Stock count adjustment"),
+    quantity_delta: int = Query(..., description="Positive to add, negative to deduct", ge=-1_000_000_000, le=1_000_000_000),
+    movement_type: str = Query("MANUAL_ADJUSTMENT", max_length=30),
+    notes: str = Query("Stock count adjustment", max_length=300),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key", max_length=100),
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: dict = Depends(require_permission("inventory:adjust")),
 ):
     """
-    Vendor Owner / Authorized Staff: Manually adjusts stock quantities with immutable audit tracking.
+    Atomic manual stock adjustment with an immutable ledger entry. A deduction is a conditional update that
+    cannot take stock below zero (unless the tenant allows negative stock), and it can never overwrite a
+    concurrent sale. Send an Idempotency-Key header to make retries safe.
     """
+    if quantity_delta == 0:
+        raise HTTPException(status_code=400, detail="Adjustment must be non-zero")
+    mtype = movement_type.upper()
+    if mtype not in ADJUSTMENT_TYPES:
+        raise HTTPException(status_code=400, detail=f"movement_type must be one of {sorted(ADJUSTMENT_TYPES)}")
     prod = await db.products.find_one({"product_id": product_id, "tenant_id": tenant_id})
     if not prod:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
-    new_stock = prod.get("stock_quantity", 0) + quantity_delta
+    ref = f"{product_id}:ADJ:{idempotency_key}" if idempotency_key else None
+    if ref and await db.stock_movements.find_one({"tenant_id": tenant_id, "idempotency_ref": ref}):
+        return _resp(prod, current_user)  # retry of an adjustment that already happened
+
+    cfg = await inv.tracking_config(db, tenant_id)
+    if quantity_delta < 0:
+        if not await inv.reserve_stock(db, tenant_id, product_id, -quantity_delta, cfg["allow_negative"]):
+            fresh = await db.products.find_one({"product_id": product_id, "tenant_id": tenant_id}) or {}
+            raise HTTPException(status_code=400, detail=f"Stock cannot be adjusted below zero (Current: {fresh.get('stock_quantity', 0)}, Delta: {quantity_delta}).")
+        await inv.mark_out_of_stock_if_empty(db, tenant_id, product_id)
+    else:
+        await inv.release_stock(db, tenant_id, product_id, quantity_delta)
+
     now = datetime.now(timezone.utc)
-
-    # Check negative stock settings
-    settings_doc = await db.tenant_settings.find_one({"tenant_id": tenant_id}) or {}
-    allow_negative = settings_doc.get("inventory_settings", {}).get("allow_negative_stock", False)
-    if new_stock < 0 and not allow_negative:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Stock cannot be adjusted below zero (Current: {prod.get('stock_quantity', 0)}, Delta: {quantity_delta}).",
-        )
-
-    new_status = "OUT_OF_STOCK" if new_stock <= 0 else "ACTIVE"
-
-    updated = await db.products.find_one_and_update(
-        {"product_id": product_id, "tenant_id": tenant_id},
-        {"$set": {
-            "stock_quantity": new_stock,
-            "status": new_status,
-            "updated_at": now,
-        }},
-        return_document=True,
+    await inv.record_movement(
+        db, tenant_id=tenant_id, product_id=product_id, delta=quantity_delta, movement_type=mtype,
+        reference=f"ADJ-{now.strftime('%Y%m%d%H%M%S')}", invoice_id="", user_id=current_user["user_id"],
+        notes=notes, idempotency_ref=ref,
     )
-
-    # Record Movement
-    await db.stock_movements.insert_one({
-        "movement_id": f"sm-{uuid.uuid4().hex[:12]}",
-        "tenant_id": tenant_id,
-        "product_id": product_id,
-        "quantity_delta": quantity_delta,
-        "movement_type": movement_type.upper(),
-        "reference_id": f"ADJ-{now.strftime('%Y%m%d%H%M')}",
-        "notes": notes,
-        "user_id": current_user["user_id"],
-        "created_at": now,
-    })
-
-    return ProductResponse(**updated)
+    updated = await db.products.find_one({"product_id": product_id, "tenant_id": tenant_id})
+    return _resp(updated, current_user)
 
 
 @router.get("/products/{product_id}/stock-movements")
 async def get_product_stock_movements(
     product_id: str,
-    limit: int = 50,
-    skip: int = 0,
+    limit: int = Query(50, ge=1, le=200),
+    skip: int = Query(0, ge=0, le=100_000),
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
     _: dict = Depends(require_permission("inventory:view")),
@@ -356,8 +324,8 @@ async def get_product_stock_movements(
 
 @router.get("/stock-movements")
 async def list_all_stock_movements(
-    limit: int = 50,
-    skip: int = 0,
+    limit: int = Query(50, ge=1, le=200),
+    skip: int = Query(0, ge=0, le=100_000),
     tenant_id: str = Depends(get_tenant_context),
     db: AsyncIOMotorDatabase = Depends(get_database),
     _: dict = Depends(require_permission("inventory:view")),

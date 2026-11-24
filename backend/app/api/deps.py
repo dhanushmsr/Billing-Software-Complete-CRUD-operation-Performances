@@ -1,8 +1,8 @@
+from datetime import datetime, timezone
 from typing import Dict, Any, Callable
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from motor.motor_asyncio import AsyncIOMotorDatabase
-import jwt
 
 from app.core.config import settings
 from app.core.security import decode_access_token
@@ -11,13 +11,21 @@ from app.db.mongodb import get_database
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
 
 
-async def get_current_user(
+def _as_utc(value):
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+async def get_authenticated_user(
     token: str = Depends(oauth2_scheme),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ) -> Dict[str, Any]:
     """
-    Authenticates JWT token, checks server-side token revocation blacklist,
-    and retrieves user profile.
+    Authenticates the access token (signature, algorithm, expiry, issuer, audience, type),
+    checks the server-side revocation list, and loads the CURRENT user from the database.
+    Role, tenant and permissions always come from the database record, never from token claims.
+    Allowed even while a password change is required (used by the change-password endpoint only).
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -30,18 +38,16 @@ async def get_current_user(
         jti: str = payload.get("jti")
         if user_id is None:
             raise credentials_exception
-    except (jwt.PyJWTError, Exception):
+    except Exception:
         raise credentials_exception
 
-    # 1. Check Server-Side Revocation Blacklist (Logout protection)
-    if jti:
-        is_revoked = await db.revoked_tokens.find_one({"jti": jti})
-        if is_revoked:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Session has been terminated / token revoked. Please log in again.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+    # 1. Server-side revocation (logout)
+    if jti and await db.revoked_tokens.find_one({"jti": jti}):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been terminated / token revoked. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     user = await db.users.find_one({"user_id": user_id})
     if user is None:
@@ -49,22 +55,58 @@ async def get_current_user(
     if not user.get("is_active", True):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user account")
 
-    # 2. Check Global Logout Invalidation
-    last_logout_all = user.get("last_logout_all_at")
-    if last_logout_all:
-        token_iat = payload.get("iat")
-        if isinstance(token_iat, (int, float)):
-            from datetime import timezone
-            token_time = datetime.fromtimestamp(token_iat, tz=timezone.utc)
-            if token_time < last_logout_all:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="All active sessions were logged out. Please log in again.",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
+    # 2. Tokens issued before a global logout / password change / quarantine are void.
+    cutoff = _as_utc(user.get("last_logout_all_at"))
+    if cutoff:
+        issued_ms = payload.get("iat_ms")
+        if not isinstance(issued_ms, int):
+            issued_ms = int(payload.get("iat", 0)) * 1000
+        if issued_ms <= int(cutoff.timestamp() * 1000):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="All active sessions were logged out. Please log in again.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
+    # 3. The session this token belongs to must still be active (logout, reuse detection, admin revoke).
+    from app.services.session_service import session_is_active
+    sid = payload.get("sid")
+    if not sid or not await session_is_active(db, sid, user_id):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has ended. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user["current_session_id"] = sid
     user["current_token_jti"] = jti
     user["token_exp"] = payload.get("exp")
+    return user
+
+
+async def get_current_user(
+    user: Dict[str, Any] = Depends(get_authenticated_user),
+) -> Dict[str, Any]:
+    """Authenticated user whose credentials are not flagged for a mandatory change."""
+    if user.get("must_change_password"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "PASSWORD_CHANGE_REQUIRED",
+                "message": "You must change your temporary password before using the platform.",
+            },
+        )
+    if (
+        user.get("role") == "SUPER_ADMIN"
+        and settings.REQUIRE_SUPER_ADMIN_MFA
+        and not user.get("mfa_enabled")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "MFA_ENROLLMENT_REQUIRED",
+                "message": "Super Admin accounts must enable multi-factor authentication before use.",
+            },
+        )
     return user
 
 
@@ -152,6 +194,7 @@ def require_feature(feature_id: str) -> Callable:
 
 
 async def get_tenant_context(
+    request: Request,
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ) -> str:
@@ -170,6 +213,15 @@ async def get_tenant_context(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant organization not found")
     if tenant.get("status") != "ACTIVE":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant organization is deactivated or suspended")
+
+    # Lapsed subscription: reads and exports keep working (the customer's data is never locked away), writes stop.
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        from app.services.entitlement_service import subscription_state
+        if await subscription_state(db, tenant_id) == "EXPIRED":
+            raise HTTPException(
+                status_code=402,
+                detail={"code": "SUBSCRIPTION_EXPIRED", "message": "Your subscription has expired. Your data is safe and can be viewed and exported; renew to make changes."},
+            )
 
     return tenant_id
 

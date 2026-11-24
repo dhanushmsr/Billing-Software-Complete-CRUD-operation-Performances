@@ -90,7 +90,53 @@ class ApiClient {
 
   static const Duration requestTimeout = Duration(seconds: 60);
 
-  Future<dynamic> get(String path, {Map<String, dynamic>? queryParams}) async {
+  /// Called when the server answers 401 to an authenticated request. Should try to rotate the
+  /// refresh token and return true if a new access token was installed with [setAuthToken].
+  Future<bool> Function()? onUnauthorized;
+  Future<bool>? _refreshInFlight;
+
+  /// Runs [op]; on a 401 for a non-auth path, refreshes the session once (single flight) and retries once.
+  Future<T> _withRefresh<T>(String path, Future<T> Function() op) async {
+    try {
+      return await op();
+    } on ApiException catch (e) {
+      final refresher = onUnauthorized;
+      final isAuthPath = path.startsWith('/auth/') || path.startsWith('auth/');
+      if (e.statusCode != 401 || refresher == null || isAuthPath || _authToken == null) rethrow;
+      _refreshInFlight ??= refresher().whenComplete(() => _refreshInFlight = null);
+      final refreshed = await _refreshInFlight!;
+      if (!refreshed) rethrow;
+      return await op();
+    }
+  }
+
+  Future<dynamic> get(String path, {Map<String, dynamic>? queryParams}) =>
+      _withRefresh(path, () => _getOnce(path, queryParams: queryParams));
+
+  Future<Uint8List> getBytes(String path, {Map<String, dynamic>? queryParams}) =>
+      _withRefresh(path, () => _getBytesOnce(path, queryParams: queryParams));
+
+  Future<dynamic> post(String path, {dynamic body, Map<String, String>? headers}) =>
+      _withRefresh(path, () => _postOnce(path, body: body, headers: headers));
+
+  Future<dynamic> put(String path, {dynamic body}) => _withRefresh(path, () => _putOnce(path, body: body));
+
+  Future<dynamic> delete(String path) => _withRefresh(path, () => _deleteOnce(path));
+
+  Future<dynamic> uploadMultipart(
+    String path,
+    List<int> fileBytes,
+    String filename, {
+    Map<String, dynamic>? queryParams,
+    Map<String, String>? fields,
+  }) =>
+      _withRefresh(
+        path,
+        () => _uploadOnce(path, fileBytes, filename, queryParams: queryParams, fields: fields),
+      );
+
+
+  Future<dynamic> _getOnce(String path, {Map<String, dynamic>? queryParams}) async {
     final uri = _buildUri(path, queryParams);
     try {
       final response = await _httpClient
@@ -102,7 +148,7 @@ class ApiClient {
     }
   }
 
-  Future<Uint8List> getBytes(String path, {Map<String, dynamic>? queryParams}) async {
+  Future<Uint8List> _getBytesOnce(String path, {Map<String, dynamic>? queryParams}) async {
     final uri = _buildUri(path, queryParams);
     try {
       final response = await _httpClient
@@ -118,7 +164,7 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> post(String path, {dynamic body, Map<String, String>? headers}) async {
+  Future<dynamic> _postOnce(String path, {dynamic body, Map<String, String>? headers}) async {
     final uri = _buildUri(path);
     try {
       final response = await _httpClient
@@ -134,7 +180,7 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> put(String path, {dynamic body}) async {
+  Future<dynamic> _putOnce(String path, {dynamic body}) async {
     final uri = _buildUri(path);
     try {
       final response = await _httpClient
@@ -150,7 +196,7 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> delete(String path) async {
+  Future<dynamic> _deleteOnce(String path) async {
     final uri = _buildUri(path);
     try {
       final response = await _httpClient
@@ -162,7 +208,7 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> uploadMultipart(
+  Future<dynamic> _uploadOnce(
     String path,
     List<int> fileBytes,
     String filename, {

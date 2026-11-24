@@ -1,3 +1,4 @@
+from tests.conftest import TEST_ADMIN_EMAIL, TEST_ADMIN_PASSWORD
 import pytest
 from httpx import AsyncClient
 from app.core.config import settings
@@ -66,7 +67,7 @@ async def test_subscription_manager_limit_enforcement_and_dynamic_upgrade(client
     # 5. Super Admin dynamically updates "basic" plan to allow 3 managers (WITHOUT modifying source code)
     admin_login = await client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.SUPER_ADMIN_EMAIL, "password": settings.SUPER_ADMIN_PASSWORD},
+        json={"email": TEST_ADMIN_EMAIL, "password": TEST_ADMIN_PASSWORD},
     )
     admin_token = admin_login.json()["access_token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}

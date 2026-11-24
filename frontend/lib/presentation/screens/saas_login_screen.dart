@@ -41,6 +41,171 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
     super.dispose();
   }
 
+  /// Two-step dialog: request an emailed code, then enter the code with a new password.
+  Future<void> _showForgotPassword() async {
+    final service = context.read<SaasAuthProvider>().authService;
+    final emailCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    final codeCtrl = TextEditingController();
+    final pwCtrl = TextEditingController();
+    var codeSent = false;
+    var busy = false;
+    String? message;
+    String? error;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          Future<void> run(Future<void> Function() action) async {
+            setLocal(() {
+              busy = true;
+              error = null;
+            });
+            try {
+              await action();
+            } catch (e) {
+              setLocal(() => error = e.toString().replaceAll('Exception: ', ''));
+            } finally {
+              setLocal(() => busy = false);
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('Reset password'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!codeSent) ...[
+                  const Text('Enter your account email. If it exists, we will send a one-time reset code.'),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+                  ),
+                ] else ...[
+                  Text(message ?? 'Enter the code from the email and choose a new password.'),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: codeCtrl,
+                    decoration: const InputDecoration(labelText: 'Reset code', border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: pwCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'New password', border: OutlineInputBorder()),
+                  ),
+                ],
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(error!, style: const TextStyle(color: Colors.red)),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () => run(() async {
+                          if (!codeSent) {
+                            await service.requestPasswordReset(emailCtrl.text);
+                            setLocal(() {
+                              codeSent = true;
+                              message = 'If that account exists, a code was emailed. It expires in 30 minutes.';
+                            });
+                          } else {
+                            await service.resetPassword(code: codeCtrl.text, newPassword: pwCtrl.text);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                content: Text('Password updated. Please sign in with your new password.'),
+                                backgroundColor: Colors.green,
+                              ));
+                            }
+                          }
+                        }),
+                child: Text(codeSent ? 'Set new password' : 'Send code'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    emailCtrl.dispose();
+    codeCtrl.dispose();
+    pwCtrl.dispose();
+  }
+
+  /// Second-factor prompt: authenticator code, or a one-time recovery code. Allows retries.
+  Future<bool> _promptForMfa(SaasAuthProvider auth) async {
+    final ctrl = TextEditingController();
+    var useRecovery = false;
+    String? error;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Two-step verification'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(useRecovery
+                  ? 'Enter one of your one-time recovery codes.'
+                  : 'Enter the 6-digit code from your authenticator app.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: useRecovery ? TextInputType.text : TextInputType.number,
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  labelText: useRecovery ? 'Recovery code' : 'Authenticator code',
+                  errorText: error,
+                ),
+              ),
+              TextButton(
+                onPressed: () => setLocal(() {
+                  useRecovery = !useRecovery;
+                  ctrl.clear();
+                  error = null;
+                }),
+                child: Text(useRecovery ? 'Use authenticator code' : 'Use a recovery code'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final v = ctrl.text.trim();
+                if (v.isEmpty) return;
+                final done = await auth.completeMfa(code: useRecovery ? null : v, recoveryCode: useRecovery ? v : null);
+                if (done) {
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } else {
+                  setLocal(() => error = 'That code was not accepted. Try again.');
+                }
+              },
+              child: const Text('Verify'),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (ok != true) {
+      auth.cancelMfa();
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -66,6 +231,11 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
     }
 
     if (!mounted) return;
+    if (!success && authProvider.awaitingMfa) {
+      success = await _promptForMfa(authProvider);
+      if (!mounted) return;
+      if (!success && !authProvider.awaitingMfa && authProvider.errorMessage == null) return; // cancelled
+    }
     if (success) {
       final appState = context.read<AppStateProvider>();
       await appState.selectMode(AppMode.onlineSaas);
@@ -276,6 +446,11 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                               ),
                       ),
                       const SizedBox(height: 16),
+                      if (!_isRegistering)
+                        TextButton(
+                          onPressed: _showForgotPassword,
+                          child: const Text('Forgot password?', style: TextStyle(fontSize: 13)),
+                        ),
                       TextButton(
                         onPressed: () {
                           setState(() => _isRegistering = !_isRegistering);

@@ -3,20 +3,22 @@ import re
 from typing import List, Dict, Any, Tuple
 from datetime import datetime
 import openpyxl
+from decimal import Decimal
+from app.services import xlsx_safety as xs
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 
 HEADER_MAPPING = {
     "sku": ["sku", "product code", "item code"],
-    "name_en": ["product name", "name", "item name", "name_en"],
+    "name_en": ["product name", "item name", "name_en"],
     "barcode": ["barcode", "upc", "ean"],
     "unit": ["unit", "uom"],
-    "unit_price": ["selling price", "price", "unit price", "mrp"],
-    "purchase_price": ["purchase price", "cost price", "cost"],
+    "unit_price": ["selling price", "unit price", "mrp"],
+    "purchase_price": ["purchase price", "cost price"],
     "tax_rate": ["tax rate %", "tax %", "tax rate", "gst %"],
-    "tax_inclusive": ["tax inclusive", "is tax inclusive", "inclusive"],
-    "stock_quantity": ["stock quantity", "stock", "quantity", "qty"],
+    "tax_inclusive": ["tax inclusive", "is tax inclusive"],
+    "stock_quantity": ["stock quantity", "qty"],
     "min_stock_alert": ["min stock alert", "min stock", "alert quantity"],
     "category": ["category", "category name"],
 }
@@ -28,7 +30,7 @@ def sanitize_cell_value(val: Any) -> Any:
     """Sanitize string values against spreadsheet formula injection (CSV/Excel Injection)."""
     if isinstance(val, str):
         val_str = val.strip()
-        if val_str and val_str[0] in ("=", "+", "-", "@", "\t", "\r"):
+        if val_str and val_str[0] in ("=", "+", "-", "@", "\t", "\r", "\n", "\x00"):
             return "'" + val_str
         return val_str
     return val
@@ -161,6 +163,7 @@ def generate_product_template() -> bytes:
         c1.alignment = Alignment(vertical="center")
         c2.alignment = Alignment(vertical="center", wrap_text=True)
 
+    xs.sanitize_workbook(wb)
     stream = io.BytesIO()
     wb.save(stream)
     stream.seek(0)
@@ -169,169 +172,154 @@ def generate_product_template() -> bytes:
 
 def parse_and_validate_products_excel(file_bytes: bytes) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
-    Parses and validates an uploaded products .xlsx file.
-    Returns:
-        (valid_rows, errors)
+    Strictly parses an uploaded products .xlsx. Returns (valid_rows, errors).
+    Raises ValueError (client-safe message) for structural problems: not a workbook, macro-enabled,
+    ZIP bomb, too many rows/columns, missing required columns, unexpected or duplicate columns.
+    Values are stored as typed (no formula-escaping on import); escaping happens only on export.
     """
-    # 1. Magic byte check for ZIP/XLSX: starts with b"PK\x03\x04"
-    if not file_bytes.startswith(b"PK\x03\x04"):
-        raise ValueError("Invalid file format. Only standard Microsoft Excel (.xlsx) workbooks are accepted.")
-
-    try:
-        wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
-    except Exception as e:
-        raise ValueError(f"Could not open Excel workbook: {str(e)}")
-
-    ws = wb.active
-    rows = list(ws.iter_rows(values_only=True))
-    if not rows or len(rows) < 2:
+    rows = xs.read_rows(file_bytes, "Products Template")
+    if len(rows) < 2:
         return [], [{"row": 1, "field": "file", "error": "The worksheet is empty or missing data rows."}]
 
-    header_row = [str(cell).strip().lower() if cell is not None else "" for cell in rows[0]]
-
-    # Map column indexes
-    col_map = {}
-    for standard_key, aliases in HEADER_MAPPING.items():
-        for col_idx, header_text in enumerate(header_row):
-            clean_header = re.sub(r"[\*\(\)]", "", header_text).strip()
-            if any(alias in clean_header for alias in aliases):
-                col_map[standard_key] = col_idx
-                break
-
-    # Verify required headers exist
-    for req in REQUIRED_HEADERS:
-        if req not in col_map:
-            raise ValueError(f"Missing required column in Excel header: '{req}'. Please download and use the official template.")
+    # Exact (normalised) header matching: no substring guessing.
+    alias_to_key = {alias: key for key, aliases in HEADER_MAPPING.items() for alias in aliases}
+    col_map: Dict[str, int] = {}
+    unexpected: List[str] = []
+    for col_idx, cell in enumerate(rows[0]):
+        h = xs.normalize_header(cell)
+        if not h:
+            continue
+        key = alias_to_key.get(h)
+        if key is None:
+            unexpected.append(str(cell)[:40])
+        elif key in col_map:
+            raise ValueError(f"Column '{str(cell)[:40]}' appears more than once.")
+        else:
+            col_map[key] = col_idx
+    missing = [r for r in REQUIRED_HEADERS if r not in col_map]
+    if missing:
+        raise ValueError(f"Missing required column(s): {', '.join(missing)}. Please download and use the official template.")
+    if unexpected:
+        raise ValueError("Unexpected column(s): " + ", ".join(unexpected[:5]) + ". Please use the official template columns only.")
 
     valid_rows: List[Dict[str, Any]] = []
     errors: List[Dict[str, Any]] = []
-    seen_skus_in_file = set()
+    seen_skus, seen_barcodes = set(), set()
+
+    def text(row_data, key, limit, default=""):
+        idx = col_map.get(key)
+        v = row_data[idx] if idx is not None and idx < len(row_data) else None
+        if v is None:
+            return default
+        t = str(v).replace("\x00", "").strip()
+        return t
+
+    def raw(row_data, key):
+        idx = col_map.get(key)
+        return row_data[idx] if idx is not None and idx < len(row_data) else None
 
     for row_num, row_data in enumerate(rows[1:], start=2):
-        # Skip completely empty rows
-        if not any(row_data):
+        if not any(c is not None and str(c).strip() != "" for c in row_data):
+            continue
+        row_errors: List[Dict[str, Any]] = []
+
+        def err(field, msg):
+            row_errors.append({"row": row_num, "field": field, "error": msg})
+
+        # Formulas are never evaluated or imported: reject the row so nothing silently becomes blank.
+        if any(isinstance(c, str) and c.lstrip().startswith("=") for c in row_data):
+            err("formula", "Cells starting with '=' (formulas) are not allowed. Paste plain values.")
+            errors.extend(row_errors)
             continue
 
-        row_errors = []
-
-        def get_val(key: str, default: Any = None) -> Any:
-            idx = col_map.get(key)
-            if idx is not None and idx < len(row_data):
-                val = row_data[idx]
-                return val if val is not None else default
-            return default
-
-        # 1. SKU validation
-        raw_sku = get_val("sku")
-        sku = str(sanitize_cell_value(raw_sku)).strip() if raw_sku is not None else ""
+        sku = text(row_data, "sku", 80)
         if not sku:
-            row_errors.append({"row": row_num, "field": "sku", "error": "SKU cannot be blank"})
-        elif sku in seen_skus_in_file:
-            row_errors.append({"row": row_num, "field": "sku", "error": f"Duplicate SKU '{sku}' found within this import file"})
+            err("sku", "SKU cannot be blank")
+        elif len(sku) > 80:
+            err("sku", "SKU is longer than 80 characters")
+        elif sku.casefold() in seen_skus:
+            err("sku", f"Duplicate SKU '{sku[:40]}' within this file")
         else:
-            seen_skus_in_file.add(sku)
+            seen_skus.add(sku.casefold())
 
-        # 2. Product name validation
-        raw_name = get_val("name_en")
-        name_en = str(sanitize_cell_value(raw_name)).strip() if raw_name is not None else ""
+        name_en = text(row_data, "name_en", 200)
         if not name_en:
-            row_errors.append({"row": row_num, "field": "name_en", "error": "Product Name cannot be blank"})
+            err("name_en", "Product Name cannot be blank")
+        elif len(name_en) > 200:
+            err("name_en", "Product Name is longer than 200 characters")
 
-        # 3. Barcode
-        raw_barcode = get_val("barcode")
-        barcode = str(sanitize_cell_value(raw_barcode)).strip() if raw_barcode is not None else ""
+        barcode = text(row_data, "barcode", 64)
+        if len(barcode) > 64:
+            err("barcode", "Barcode is longer than 64 characters")
+        elif barcode:
+            if barcode in seen_barcodes:
+                err("barcode", f"Duplicate barcode '{barcode[:30]}' within this file")
+            seen_barcodes.add(barcode)
 
-        # 4. Unit
-        raw_unit = get_val("unit", "PCS")
-        unit = str(sanitize_cell_value(raw_unit)).strip().upper() if raw_unit else "PCS"
+        unit = (text(row_data, "unit", 20) or "PCS").upper()
+        if len(unit) > 20:
+            err("unit", "Unit is longer than 20 characters")
 
-        # 5. Selling price (unit_price) -> convert to integer cents
-        raw_price = get_val("unit_price")
-        unit_price_cents = 0
-        try:
-            if raw_price is None or str(raw_price).strip() == "":
-                row_errors.append({"row": row_num, "field": "unit_price", "error": "Selling Price is required"})
-            else:
-                price_float = float(raw_price)
-                if price_float < 0:
-                    row_errors.append({"row": row_num, "field": "unit_price", "error": "Selling Price cannot be negative"})
-                else:
-                    unit_price_cents = round(price_float * 100)
-        except (ValueError, TypeError):
-            row_errors.append({"row": row_num, "field": "unit_price", "error": f"Invalid selling price value '{raw_price}'"})
+        def money(key, label, required):
+            v = raw(row_data, key)
+            if v is None or str(v).strip() == "":
+                if required:
+                    err(key, f"{label} is required")
+                return 0
+            try:
+                return xs.to_minor_units(v)
+            except ValueError as e:
+                err(key, f"{label}: {e} (got '{str(v)[:20]}')")
+                return 0
 
-        # 6. Purchase price (cost) -> convert to integer cents
-        raw_purchase = get_val("purchase_price", 0)
-        purchase_price_cents = 0
-        try:
-            if raw_purchase is not None and str(raw_purchase).strip() != "":
-                p_float = float(raw_purchase)
-                if p_float < 0:
-                    row_errors.append({"row": row_num, "field": "purchase_price", "error": "Purchase Price cannot be negative"})
-                else:
-                    purchase_price_cents = round(p_float * 100)
-        except (ValueError, TypeError):
-            row_errors.append({"row": row_num, "field": "purchase_price", "error": f"Invalid purchase price value '{raw_purchase}'"})
+        unit_price_cents = money("unit_price", "Selling Price", True)
+        purchase_price_cents = money("purchase_price", "Purchase Price", False)
 
-        # 7. Tax rate % -> convert to basis points (e.g. 18.0 -> 1800)
-        raw_tax = get_val("tax_rate", 0)
         tax_basis_points = 0
-        try:
-            if raw_tax is not None and str(raw_tax).strip() != "":
-                tax_float = float(raw_tax)
-                if tax_float < 0 or tax_float > 100:
-                    row_errors.append({"row": row_num, "field": "tax_rate", "error": "Tax rate % must be between 0 and 100"})
-                else:
-                    tax_basis_points = round(tax_float * 100)
-        except (ValueError, TypeError):
-            row_errors.append({"row": row_num, "field": "tax_rate", "error": f"Invalid tax rate value '{raw_tax}'"})
+        v = raw(row_data, "tax_rate")
+        if v is not None and str(v).strip() != "":
+            try:
+                tax_basis_points = xs.to_minor_units(v, max_major=Decimal("100"))
+            except ValueError as e:
+                err("tax_rate", f"Tax rate %: {e} (must be 0-100)")
 
-        # 8. Tax inclusive
-        raw_inc = str(get_val("tax_inclusive", "Yes")).strip().lower()
-        tax_inclusive = raw_inc in ("yes", "true", "1", "y")
+        tax_inclusive = True
+        v = raw(row_data, "tax_inclusive")
+        if v is not None and str(v).strip() != "":
+            t = str(v).strip().lower()
+            if t in ("yes", "y", "true", "1"):
+                tax_inclusive = True
+            elif t in ("no", "n", "false", "0"):
+                tax_inclusive = False
+            else:
+                err("tax_inclusive", "Tax Inclusive must be Yes or No")
 
-        # 9. Stock Quantity
-        raw_stock = get_val("stock_quantity", 0)
         stock_quantity = 0
-        try:
-            if raw_stock is not None and str(raw_stock).strip() != "":
-                stock_quantity = int(float(raw_stock))
-                if stock_quantity < 0:
-                    row_errors.append({"row": row_num, "field": "stock_quantity", "error": "Stock quantity cannot be negative"})
-        except (ValueError, TypeError):
-            row_errors.append({"row": row_num, "field": "stock_quantity", "error": f"Invalid stock quantity '{raw_stock}'"})
+        v = raw(row_data, "stock_quantity")
+        if v is not None and str(v).strip() != "":
+            try:
+                stock_quantity = xs.to_whole_number(v)
+            except ValueError as e:
+                err("stock_quantity", f"Stock Quantity: {e}")
 
-        # 10. Min stock alert
-        raw_alert = get_val("min_stock_alert", 10)
         min_stock_alert = 10
-        try:
-            if raw_alert is not None and str(raw_alert).strip() != "":
-                min_stock_alert = int(float(raw_alert))
-                if min_stock_alert < 0:
-                    min_stock_alert = 0
-        except (ValueError, TypeError):
-            pass
+        v = raw(row_data, "min_stock_alert")
+        if v is not None and str(v).strip() != "":
+            try:
+                min_stock_alert = xs.to_whole_number(v)
+            except ValueError as e:
+                err("min_stock_alert", f"Min Stock Alert: {e}")
 
-        # 11. Category
-        raw_cat = get_val("category", "")
-        category_name = str(sanitize_cell_value(raw_cat)).strip() if raw_cat else ""
+        category_name = text(row_data, "category", 100)[:100]
 
         if row_errors:
             errors.extend(row_errors)
         else:
             valid_rows.append({
-                "row_number": row_num,
-                "sku": sku,
-                "name_en": name_en,
-                "barcode": barcode,
-                "unit": unit,
-                "unit_price_cents": unit_price_cents,
-                "purchase_price_cents": purchase_price_cents,
-                "tax_rate_basis_points": tax_basis_points,
-                "tax_inclusive": tax_inclusive,
-                "stock_quantity": stock_quantity,
-                "min_stock_alert": min_stock_alert,
-                "category_name": category_name,
+                "row_number": row_num, "sku": sku, "name_en": name_en, "barcode": barcode, "unit": unit,
+                "unit_price_cents": unit_price_cents, "purchase_price_cents": purchase_price_cents,
+                "tax_rate_basis_points": tax_basis_points, "tax_inclusive": tax_inclusive,
+                "stock_quantity": stock_quantity, "min_stock_alert": min_stock_alert, "category_name": category_name,
             })
 
     return valid_rows, errors
@@ -403,6 +391,7 @@ def export_products_to_excel(products: List[Dict[str, Any]]) -> bytes:
         col_letter = get_column_letter(col_idx)
         ws.column_dimensions[col_letter].width = 18
 
+    xs.sanitize_workbook(wb)
     stream = io.BytesIO()
     wb.save(stream)
     stream.seek(0)
@@ -480,6 +469,7 @@ def export_invoices_to_excel(invoices: List[Dict[str, Any]]) -> bytes:
         col_letter = get_column_letter(col_idx)
         ws.column_dimensions[col_letter].width = 20
 
+    xs.sanitize_workbook(wb)
     stream = io.BytesIO()
     wb.save(stream)
     stream.seek(0)

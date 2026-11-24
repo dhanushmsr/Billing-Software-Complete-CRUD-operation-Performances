@@ -20,11 +20,42 @@ services:
         value: universal_billing_saas
       - key: SECRET_KEY
         generateValue: true
-      - key: LICENSE_MASTER_SECRET
-        generateValue: true
-      - key: SUPER_ADMIN_EMAIL
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      # Ed25519 private key for offline licenses: set manually in the Render dashboard (never in Git).
+      - key: LICENSE_SIGNING_PRIVATE_KEY
         sync: false
-      - key: SUPER_ADMIN_PASSWORD
+      - key: LICENSE_SIGNING_KEY_ID
+        value: lic-key-1
+      # AES-256 key ring JSON for field encryption: set manually in the Render dashboard (never in Git).
+      - key: DATA_KEYRING
         sync: false
+      - key: DATA_BLIND_INDEX_KEY
+        sync: false
+      - key: BACKUP_INTERVAL_HOURS
+        value: "24"
+      - key: BACKUP_RETENTION_COUNT
+        value: "30"
+      - key: DATA_ACTIVE_KEY_ID
+        value: kek-1
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: REQUIRE_SUPER_ADMIN_MFA
+        value: "true"
+      # Exact HTTPS frontend origin(s), comma-separated. Startup fails if unset.
       - key: ALLOWED_ORIGINS
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
         sync: false

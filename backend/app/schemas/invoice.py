@@ -16,7 +16,8 @@ class InvoiceItemInput(BaseModel):
 
 
 class InvoiceCreate(BaseModel):
-    idempotency_key: Optional[str] = Field(None, description="Client idempotency token to prevent duplicate billing")
+    idempotency_key: Optional[str] = Field(None, max_length=100, description="Client idempotency token to prevent duplicate billing")
+    customer_id: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9._:\-]{1,64}$", description="Saved customer; their details are copied onto the invoice")
     branch_id: Optional[str] = ""
     customer_name: Optional[str] = "Walk-in Customer"
     customer_phone: Optional[str] = ""
@@ -64,7 +65,24 @@ class InvoiceResponse(BaseModel):
     items: List[InvoiceItemResponse]
     created_by_user_id: str
     created_at: datetime
+    customer_id: Optional[str] = None
+    balance_cents: int = 0
+    refund_due_cents: int = 0
 
 
 class ReturnInvoiceRequest(BaseModel):
     reason: str = Field(..., min_length=3, max_length=200)
+
+
+class PaymentCreate(BaseModel):
+    amount_cents: int = Field(..., gt=0, le=10**12)
+    method: str = Field("CASH", pattern="^(CASH|UPI|CARD|BANK_TRANSFER)$")
+    reference: Optional[str] = Field("", max_length=100)
+    idempotency_key: Optional[str] = Field(None, max_length=100)
+
+
+class RefundCreate(BaseModel):
+    amount_cents: int = Field(..., gt=0, le=10**12)
+    method: str = Field("CASH", pattern="^(CASH|UPI|CARD|BANK_TRANSFER)$")
+    reason: str = Field(..., min_length=3, max_length=200)
+    idempotency_key: Optional[str] = Field(None, max_length=100)

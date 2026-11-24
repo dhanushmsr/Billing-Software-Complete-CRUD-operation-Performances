@@ -48,6 +48,7 @@ dependencies:
   web: ^1.1.1
   sqflite_common_ffi_web: ^1.2.2
   file_picker: ^13.4.1
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

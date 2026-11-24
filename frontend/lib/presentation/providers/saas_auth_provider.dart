@@ -9,8 +9,19 @@ class SaasAuthProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   Map<String, dynamic> _tenantEntitlements = {};
+  String? _pendingMfaToken;
 
   SaasAuthProvider(this._authService);
+
+  /// Exposed for screens that call account-recovery endpoints before any session exists.
+  SaasAuthService get authService => _authService;
+
+  /// Set after a correct password when the account needs a second factor.
+  bool get awaitingMfa => _pendingMfaToken != null;
+
+  /// True when the server requires a password change or Super Admin MFA enrollment before use.
+  bool get securitySetupRequired =>
+      isAuthenticated && ((_currentUser?.mustChangePassword ?? false) || (_currentUser?.mfaEnrollmentRequired ?? false));
 
   SaasAuthUser? get currentUser => _currentUser;
   String? get token => _token;
@@ -101,10 +112,16 @@ class SaasAuthProvider extends ChangeNotifier {
     try {
       _currentUser = await _authService.login(email: email, password: password);
       _token = await _authService.getStoredToken();
-      await loadTenantEntitlements();
+      _pendingMfaToken = null;
+      if (!securitySetupRequired) await loadTenantEntitlements();
       _isLoading = false;
       notifyListeners();
       return true;
+    } on MfaRequiredException catch (m) {
+      _pendingMfaToken = m.mfaToken;
+      _isLoading = false;
+      notifyListeners();
+      return false;
     } catch (e) {
       final msg = e.toString().replaceAll('Exception: ', '').trim();
       if (msg.contains('Failed to fetch') || msg.contains('ClientException')) {
@@ -116,6 +133,60 @@ class SaasAuthProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  /// Completes a login that is waiting on MFA with an authenticator code or a recovery code.
+  Future<bool> completeMfa({String? code, String? recoveryCode}) async {
+    final token = _pendingMfaToken;
+    if (token == null) return false;
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      _currentUser = await _authService.completeMfaLogin(mfaToken: token, code: code, recoveryCode: recoveryCode);
+      _token = await _authService.getStoredToken();
+      _pendingMfaToken = null;
+      if (!securitySetupRequired) await loadTenantEntitlements();
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceAll('Exception: ', '').trim();
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void cancelMfa() {
+    _pendingMfaToken = null;
+    notifyListeners();
+  }
+
+  /// Changes the password; the server then ends all sessions, so the user is signed out locally.
+  Future<void> changePassword(String current, String next) async {
+    await _authService.changePassword(currentPassword: current, newPassword: next);
+    _currentUser = null;
+    _token = null;
+    _tenantEntitlements = {};
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> startMfaEnrollment(String password) => _authService.mfaEnroll(password);
+
+  /// Verifies the first code. On success MFA is on and the enrollment-required flag clears.
+  Future<List<String>> finishMfaEnrollment(String code) async {
+    final codes = await _authService.mfaVerifyEnrollment(code);
+    final u = _currentUser;
+    if (u != null) {
+      _currentUser = SaasAuthUser(
+        userId: u.userId, email: u.email, fullName: u.fullName, role: u.role,
+        tenantId: u.tenantId, permissions: u.permissions,
+        mustChangePassword: u.mustChangePassword, mfaEnrollmentRequired: false,
+      );
+    }
+    notifyListeners();
+    return codes;
   }
 
   Future<bool> registerVendor({
@@ -172,6 +243,7 @@ class SaasAuthProvider extends ChangeNotifier {
       // Clear in-memory state
       _currentUser = null;
       _token = null;
+      _pendingMfaToken = null;
       _errorMessage = null;
       _tenantEntitlements = {};
       _isLoading = false;

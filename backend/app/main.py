@@ -1,8 +1,11 @@
 from contextlib import asynccontextmanager
-import traceback
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+
+import asyncio
+import logging
+import uuid
 
 from app.core.config import settings
 from app.db.mongodb import (
@@ -15,20 +18,41 @@ from app.db.init_db import init_default_data
 from app.api.v1.api import api_router
 
 
+logger = logging.getLogger("app")
+
+
+async def _backup_loop():
+    """Hourly check; the job itself decides which businesses are due (and uses a lease across instances)."""
+    from app.services.backup_service import run_scheduled
+    while True:
+        try:
+            await asyncio.sleep(3600)
+            await run_scheduled(await get_database())
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.error("Scheduled backup run failed: %s", type(exc).__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Connect to MongoDB and seed default plans & super admin
+    # Production refuses to start with missing/insecure configuration.
+    settings.validate_production_config()
     try:
         await connect_to_mongo()
         db = await get_database()
-        await init_default_data(db, seed_demo=(not settings.is_production and settings.ENV != "test"))
+        await init_default_data(db, seed_demo=(settings.SEED_DEMO_DATA and not settings.is_test))
     except Exception as e:
         if settings.is_production:
-            print(f"CRITICAL: Application startup failed: {type(e).__name__}: {str(e)}")
-            raise e
-        else:
-            print(f"Development startup notice: {e}")
+            logger.critical("Application startup failed: %s", type(e).__name__)
+            raise
+        logger.warning("Development startup notice: %s", type(e).__name__)
+    task = None
+    if settings.BACKUP_INTERVAL_HOURS > 0 and not settings.is_test:
+        task = asyncio.create_task(_backup_loop())
     yield
+    if task:
+        task.cancel()
     # Shutdown: Close connections
     await close_mongo_connection()
 
@@ -37,47 +61,48 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
     version="1.0.0",
     description="Multi-tenant cloud SaaS backend powering Universal Billing & Business Management Platform",
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
-    docs_url=f"{settings.API_V1_STR}/docs",
-    redoc_url=f"{settings.API_V1_STR}/redoc",
+    openapi_url=None if settings.is_production else f"{settings.API_V1_STR}/openapi.json",
+    docs_url=None if settings.is_production else f"{settings.API_V1_STR}/docs",
+    redoc_url=None if settings.is_production else f"{settings.API_V1_STR}/redoc",
     lifespan=lifespan,
 )
 
-# Cross-Origin Resource Sharing (CORS)
+# Cross-Origin Resource Sharing: exact origins only (no wildcard, no *.vercel.app pattern).
 allowed_origins = settings.parsed_allowed_origins
-allow_credentials = False if "*" in allowed_origins else True
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_origin_regex=r"^https:\/\/.*\.vercel\.app$",
-    allow_credentials=allow_credentials,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
 )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Cache-Control", "no-store")
+    if settings.is_production:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
 
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    """Guarantees CORS headers even on internal exceptions without leaking stack details to users in production."""
-    tb = traceback.format_exc()
-    print(f"ERROR on {request.method} {request.url.path}: {exc}\n{tb}")
-
-    client_message = "An internal server error occurred." if settings.is_production else f"Internal server error: {str(exc)}"
-
-    origin = request.headers.get("origin", "")
-    is_vercel = origin.startswith("https://") and origin.endswith(".vercel.app")
-    response_origin = origin if (origin in allowed_origins or "*" in allowed_origins or is_vercel) else (allowed_origins[0] if allowed_origins else "*")
-
+    """Generic error to the client; details go to the server log with a correlation id."""
+    correlation_id = uuid.uuid4().hex[:12]
+    logger.error(
+        "Unhandled error [%s] %s %s: %s", correlation_id, request.method, request.url.path,
+        type(exc).__name__, exc_info=exc,
+    )
+    # CORS headers on error responses are added by CORSMiddleware, which wraps this handler.
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"detail": client_message},
-        headers={
-            "Access-Control-Allow-Origin": response_origin,
-            "Access-Control-Allow-Credentials": "true" if response_origin != "*" and allow_credentials else "false",
-            "Access-Control-Allow-Methods": "*",
-            "Access-Control-Allow-Headers": "*",
-        },
+        content={"detail": "An internal server error occurred.", "correlation_id": correlation_id},
     )
 
 
@@ -90,9 +115,8 @@ async def root():
     return {
         "status": "online",
         "service": settings.PROJECT_NAME,
-        "environment": settings.ENV,
         "version": "1.0.0",
-        "docs_url": f"{settings.API_V1_STR}/docs",
+        "docs_url": None if settings.is_production else f"{settings.API_V1_STR}/docs",
         "health_url": "/health",
         "ready_url": "/ready",
     }
@@ -124,7 +148,7 @@ async def readiness_check():
             content={
                 "status": "not_ready",
                 "database": "disconnected",
-                "error": db_health.get("error"),
+                "error": "database unavailable",
                 "environment": settings.ENV,
             },
         )

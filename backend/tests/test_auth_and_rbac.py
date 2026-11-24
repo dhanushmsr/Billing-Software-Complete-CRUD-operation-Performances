@@ -1,3 +1,4 @@
+from tests.conftest import TEST_ADMIN_EMAIL, TEST_ADMIN_PASSWORD
 import pytest
 from httpx import AsyncClient
 from app.core.config import settings
@@ -7,13 +8,13 @@ from app.core.config import settings
 async def test_super_admin_login(client: AsyncClient):
     response = await client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.SUPER_ADMIN_EMAIL, "password": settings.SUPER_ADMIN_PASSWORD},
+        json={"email": TEST_ADMIN_EMAIL, "password": TEST_ADMIN_PASSWORD},
     )
     assert response.status_code == 200
     data = response.json()
     assert data["role"] == "SUPER_ADMIN"
     assert "access_token" in data
-    assert data["email"] == settings.SUPER_ADMIN_EMAIL
+    assert data["email"] == TEST_ADMIN_EMAIL
 
 
 @pytest.mark.asyncio

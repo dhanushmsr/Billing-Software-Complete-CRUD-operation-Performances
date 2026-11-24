@@ -56,16 +56,16 @@ async def register_device(
             )
         # Update heartbeat and IP
         await db.devices.update_one(
-            {"device_id": existing["device_id"]},
+            {"device_id": existing["device_id"], "tenant_id": tenant_id},
             {"$set": {"last_seen_at": now, "ip_address": ip_address, "client_version": payload.client_version or "2.4.0"}},
         )
-        updated = await db.devices.find_one({"device_id": existing["device_id"]})
+        updated = await db.devices.find_one({"device_id": existing["device_id"], "tenant_id": tenant_id})
         updated.pop("_id", None)
         return updated
 
     # Check tenant plan max_devices limit
     tenant_doc = await db.tenants.find_one({"tenant_id": tenant_id}) or {}
-    plan_id = tenant_doc.get("subscription_plan_id", "basic")
+    plan_id = tenant_doc.get("plan_id") or tenant_doc.get("subscription_plan_id") or "basic"
     plan = await db.plans.find_one({"plan_id": plan_id}) or {}
     max_devices = plan.get("max_devices", 2)
 
@@ -126,7 +126,7 @@ async def revoke_device(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
 
     await db.devices.update_one(
-        {"device_id": device_id},
+        {"device_id": device_id, "tenant_id": tenant_id},
         {"$set": {"is_active": False, "revoked_at": datetime.utcnow()}},
     )
     return {"message": "Device access revoked successfully", "device_id": device_id}
@@ -144,7 +144,7 @@ async def device_heartbeat(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Device revoked or invalid session")
 
     await db.devices.update_one(
-        {"device_id": device_id},
+        {"device_id": device_id, "tenant_id": tenant_id},
         {"$set": {"last_seen_at": datetime.utcnow()}},
     )
     return {"status": "ok"}

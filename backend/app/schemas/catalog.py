@@ -23,11 +23,11 @@ class ProductCreate(BaseModel):
     name_en: str = Field(..., min_length=1, max_length=200)
     name_secondary: Optional[str] = ""
     unit: str = Field("PCS", max_length=20)
-    unit_price_cents: int = Field(..., ge=0, description="Price in integer cents")
+    unit_price_cents: int = Field(..., ge=0, le=10**11, description="Price in integer cents")
     purchase_price_cents: int = Field(0, ge=0)
     tax_rate_basis_points: int = Field(0, ge=0, description="1800 represents 18.00%")
     tax_inclusive: bool = True
-    stock_quantity: int = Field(0, description="Initial stock")
+    stock_quantity: int = Field(0, ge=0, le=1_000_000_000, description="Initial stock")
     min_stock_alert: int = Field(10, ge=0)
     industry_attributes: Optional[Dict[str, Any]] = None
 
@@ -38,11 +38,11 @@ class ProductUpdate(BaseModel):
     name_en: Optional[str] = None
     name_secondary: Optional[str] = None
     unit: Optional[str] = None
-    unit_price_cents: Optional[int] = None
-    purchase_price_cents: Optional[int] = None
-    tax_rate_basis_points: Optional[int] = None
+    unit_price_cents: Optional[int] = Field(None, ge=0, le=10**11)
+    purchase_price_cents: Optional[int] = Field(None, ge=0, le=10**11)
+    tax_rate_basis_points: Optional[int] = Field(None, ge=0, le=10000)
     tax_inclusive: Optional[bool] = None
-    min_stock_alert: Optional[int] = None
+    min_stock_alert: Optional[int] = Field(None, ge=0, le=10**9)
     is_active: Optional[bool] = None
     industry_attributes: Optional[Dict[str, Any]] = None
 
