@@ -451,6 +451,18 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                                     ],
                                   ),
                                 ),
+                                if (!isOwner) ...[
+                                  const SizedBox(width: 8),
+                                  OutlinedButton.icon(
+                                    onPressed: () => _showEditUserDialog(u),
+                                    icon: const Icon(Icons.tune_rounded, size: 14),
+                                    label: const Text('Edit Permissions', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -458,6 +470,142 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                       }),
                   ],
                 ),
+    );
+  }
+
+  void _showEditUserDialog(Map<String, dynamic> user) {
+    final nameCtrl = TextEditingController(text: user['full_name'] as String? ?? '');
+    final passwordCtrl = TextEditingController();
+    String selectedRole = user['role'] as String? ?? 'CASHIER';
+    bool isActive = user['is_active'] != false;
+    final currentPermissions = (user['permissions'] as List<dynamic>?)?.map((e) => e.toString()).toSet() ?? <String>{};
+
+    const availablePermissions = [
+      'billing:create',
+      'billing:read',
+      'billing:return',
+      'billing:edit_finalized',
+      'billing:void',
+      'catalog:read',
+      'catalog:write',
+      'inventory:adjust',
+      'reports:view',
+    ];
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  const Icon(Icons.manage_accounts_rounded, color: Color(0xFF4F46E5)),
+                  const SizedBox(width: 10),
+                  Text('Edit Staff: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                ],
+              ),
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 500),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        controller: nameCtrl,
+                        decoration: const InputDecoration(labelText: 'Full Name', prefixIcon: Icon(Icons.badge_outlined)),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: passwordCtrl,
+                        obscureText: true,
+                        decoration: const InputDecoration(labelText: 'Reset Password (leave empty to keep current)', prefixIcon: Icon(Icons.lock_outline)),
+                      ),
+                      const SizedBox(height: 16),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Account Active', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                        subtitle: Text(isActive ? 'User can log in to the POS workspace' : 'Access blocked'),
+                        value: isActive,
+                        onChanged: (val) => setDialogState(() => isActive = val),
+                      ),
+                      const Divider(),
+                      const SizedBox(height: 8),
+                      const Text('Staff Role', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      const SizedBox(height: 6),
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'MANAGER', label: Text('Manager'), icon: Icon(Icons.manage_accounts_outlined)),
+                          ButtonSegment(value: 'CASHIER', label: Text('Cashier'), icon: Icon(Icons.point_of_sale_outlined)),
+                        ],
+                        selected: {selectedRole},
+                        onSelectionChanged: (set) => setDialogState(() => selectedRole = set.first),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text('Granular Permissions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: availablePermissions.map((perm) {
+                          final isSelected = currentPermissions.contains(perm);
+                          return FilterChip(
+                            label: Text(perm, style: const TextStyle(fontSize: 11)),
+                            selected: isSelected,
+                            onSelected: (sel) {
+                              setDialogState(() {
+                                if (sel) {
+                                  currentPermissions.add(perm);
+                                } else {
+                                  currentPermissions.remove(perm);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), foregroundColor: Colors.white),
+                  onPressed: () async {
+                    try {
+                      await context.read<SaasAuthService>().updateTenantUser(
+                            user['user_id'],
+                            fullName: nameCtrl.text.trim(),
+                            role: selectedRole,
+                            permissions: currentPermissions.toList(),
+                            isActive: isActive,
+                            password: passwordCtrl.text.trim().isNotEmpty ? passwordCtrl.text.trim() : null,
+                          );
+                      if (mounted) {
+                        Navigator.pop(ctx);
+                        _loadData();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Staff permissions updated successfully!'), backgroundColor: Colors.green),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red),
+                        );
+                      }
+                    }
+                  },
+                  child: const Text('Save Changes'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

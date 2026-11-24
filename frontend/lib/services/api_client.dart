@@ -102,6 +102,22 @@ class ApiClient {
     }
   }
 
+  Future<Uint8List> getBytes(String path, {Map<String, dynamic>? queryParams}) async {
+    final uri = _buildUri(path, queryParams);
+    try {
+      final response = await _httpClient
+          .get(uri, headers: _buildHeaders({'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/octet-stream, */*'}))
+          .timeout(requestTimeout);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response.bodyBytes;
+      }
+      _processResponse(response);
+      throw ApiException(response.statusCode, 'Download failed');
+    } catch (e) {
+      _handleNetworkError(e, 'GET_BYTES', path);
+    }
+  }
+
   Future<dynamic> post(String path, {dynamic body, Map<String, String>? headers}) async {
     final uri = _buildUri(path);
     try {

@@ -397,6 +397,44 @@ async def edit_invoice(
             "item_metadata": item.item_metadata or {},
         })
 
+    # Stock delta reconciliation when inventory tracking is enabled
+    settings_doc = await db.tenant_settings.find_one({"tenant_id": tenant_id}) or {}
+    inventory_settings = settings_doc.get("inventory_settings", {})
+    tracking_mode = inventory_settings.get("tracking_mode", "ENABLED").upper()
+
+    if tracking_mode in ["ENABLED", "SELECTIVE"]:
+        old_item_map = {item.get("product_id"): item.get("quantity", 0) for item in invoice.get("items", []) if item.get("product_id")}
+        new_item_map = {item.product_id: item.quantity for item in payload.items if item.product_id}
+        all_product_ids = set(old_item_map.keys()) | set(new_item_map.keys())
+
+        for prod_id in all_product_ids:
+            old_qty = old_item_map.get(prod_id, 0)
+            new_qty = new_item_map.get(prod_id, 0)
+            delta = old_qty - new_qty  # If delta > 0: restored to stock; if delta < 0: deducted from stock
+
+            if delta != 0:
+                should_track = (tracking_mode == "ENABLED")
+                if tracking_mode == "SELECTIVE":
+                    p_check = await db.products.find_one({"product_id": prod_id, "tenant_id": tenant_id})
+                    should_track = bool(p_check and p_check.get("track_inventory", True))
+
+                if should_track:
+                    await db.products.update_one(
+                        {"product_id": prod_id, "tenant_id": tenant_id},
+                        {"$inc": {"stock_quantity": delta}},
+                    )
+                    await db.stock_movements.insert_one({
+                        "movement_id": f"sm-{uuid.uuid4().hex[:12]}",
+                        "tenant_id": tenant_id,
+                        "product_id": prod_id,
+                        "quantity_delta": delta,
+                        "movement_type": "EDIT_ADJUSTMENT",
+                        "reference_id": invoice["invoice_number"],
+                        "notes": f"Invoice #{invoice['invoice_number']} edit adjustment (was {old_qty}, now {new_qty}): {reason}",
+                        "user_id": current_user["user_id"],
+                        "created_at": now,
+                    })
+
     # Record Audit Log
     await db.invoice_audit_logs.insert_one({
         "log_id": f"invlog-{uuid.uuid4().hex[:12]}",
@@ -481,26 +519,32 @@ async def void_invoice(
     settings_doc = await db.tenant_settings.find_one({"tenant_id": tenant_id}) or {}
     tracking_mode = settings_doc.get("inventory_settings", {}).get("tracking_mode", "ENABLED").upper()
 
-    if tracking_mode == "ENABLED":
+    if tracking_mode in ["ENABLED", "SELECTIVE"]:
         for item in invoice.get("items", []):
             prod_id = item.get("product_id")
             qty = item.get("quantity", 0)
             if prod_id and qty > 0:
-                await db.products.update_one(
-                    {"product_id": prod_id, "tenant_id": tenant_id},
-                    {"$inc": {"stock_quantity": qty}},
-                )
-                await db.stock_movements.insert_one({
-                    "movement_id": f"sm-{uuid.uuid4().hex[:12]}",
-                    "tenant_id": tenant_id,
-                    "product_id": prod_id,
-                    "quantity_delta": qty,
-                    "movement_type": "VOID_RESTORE",
-                    "reference_id": invoice["invoice_number"],
-                    "notes": f"Void restore for Invoice #{invoice['invoice_number']}: {reason}",
-                    "user_id": current_user["user_id"],
-                    "created_at": now,
-                })
+                should_track = (tracking_mode == "ENABLED")
+                if tracking_mode == "SELECTIVE":
+                    p_check = await db.products.find_one({"product_id": prod_id, "tenant_id": tenant_id})
+                    should_track = bool(p_check and p_check.get("track_inventory", True))
+
+                if should_track:
+                    await db.products.update_one(
+                        {"product_id": prod_id, "tenant_id": tenant_id},
+                        {"$inc": {"stock_quantity": qty}},
+                    )
+                    await db.stock_movements.insert_one({
+                        "movement_id": f"sm-{uuid.uuid4().hex[:12]}",
+                        "tenant_id": tenant_id,
+                        "product_id": prod_id,
+                        "quantity_delta": qty,
+                        "movement_type": "VOID_RESTORE",
+                        "reference_id": invoice["invoice_number"],
+                        "notes": f"Void restore for Invoice #{invoice['invoice_number']}: {reason}",
+                        "user_id": current_user["user_id"],
+                        "created_at": now,
+                    })
 
     await db.invoice_audit_logs.insert_one({
         "log_id": f"invlog-{uuid.uuid4().hex[:12]}",

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../services/saas_auth_service.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/saas_auth_provider.dart';
 import 'backup_screen.dart';
+import 'customization_center_screen.dart';
 import 'industry_settings_screen.dart';
 import 'invoice_designer_screen.dart';
 import 'mode_select_screen.dart';
@@ -105,6 +107,21 @@ class SettingsHubScreen extends StatelessWidget {
           const SizedBox(height: 20),
 
           // Settings Options Grid / List
+          _buildActionTile(
+            context,
+            icon: Icons.tune_rounded,
+            iconColor: const Color(0xFF0284C7),
+            iconBg: const Color(0xFFE0F2FE),
+            title: 'Business Customization Center',
+            subtitle: 'Configure company legal profile, multi-branch stores, inventory tracking rules, and billing/POS policies',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CustomizationCenterScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
           if (context.watch<AppStateProvider>().appMode == AppMode.onlineSaas) ...[
             _buildActionTile(
               context,
@@ -119,6 +136,16 @@ class SettingsHubScreen extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const StaffManagementScreen()),
                 );
               },
+            ),
+            const SizedBox(height: 12),
+            _buildActionTile(
+              context,
+              icon: Icons.devices_rounded,
+              iconColor: const Color(0xFF0D9488),
+              iconBg: const Color(0xFFCCFBF1),
+              title: 'Device Terminals & Security',
+              subtitle: 'View authorized POS terminals, inspect device hardware fingerprints, and revoke compromised devices',
+              onTap: () => _showDeviceManagementDialog(context),
             ),
             const SizedBox(height: 12),
           ],
@@ -345,6 +372,126 @@ class SettingsHubScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  void _showDeviceManagementDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: const Row(
+                children: [
+                  Icon(Icons.devices_rounded, color: Color(0xFF0D9488)),
+                  SizedBox(width: 10),
+                  Text('Registered POS Terminals & Devices', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                ],
+              ),
+              content: SizedBox(
+                width: 550,
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: context.read<SaasAuthService>().listRegisteredDevices(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()));
+                    }
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Text('Error loading devices: ${snapshot.error}', style: const TextStyle(color: Colors.red)),
+                        ),
+                      );
+                    }
+                    final devices = snapshot.data ?? [];
+                    if (devices.isEmpty) {
+                      return const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(40),
+                          child: Text('No registered devices found for this store.'),
+                        ),
+                      );
+                    }
+                    return ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: devices.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final d = devices[index];
+                        final isActive = d['is_active'] != false;
+                        final devName = d['device_name'] as String? ?? 'Terminal POS';
+                        final ip = d['ip_address'] as String? ?? 'Unknown IP';
+                        final fp = d['hardware_fingerprint'] as String? ?? d['device_id'] ?? '';
+                        final shortFp = fp.length > 20 ? '${fp.substring(0, 10)}...${fp.substring(fp.length - 8)}' : fp;
+
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                          leading: CircleAvatar(
+                            backgroundColor: isActive ? const Color(0xFFCCFBF1) : Colors.grey.shade200,
+                            child: Icon(
+                              Icons.computer_rounded,
+                              color: isActive ? const Color(0xFF0D9488) : Colors.grey,
+                            ),
+                          ),
+                          title: Row(
+                            children: [
+                              Text(devName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: isActive ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  isActive ? 'ACTIVE' : 'REVOKED',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: isActive ? Colors.green.shade800 : Colors.red.shade800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          subtitle: Text(
+                            'IP: $ip • Fingerprint: $shortFp',
+                            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          ),
+                          trailing: isActive
+                              ? TextButton(
+                                  onPressed: () async {
+                                    try {
+                                      await context.read<SaasAuthService>().revokeDevice(d['device_id']);
+                                      setDialogState(() {});
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Device access revoked successfully!'), backgroundColor: Colors.green),
+                                      );
+                                    } catch (e) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('Failed to revoke device: $e'), backgroundColor: Colors.red),
+                                      );
+                                    }
+                                  },
+                                  child: const Text('Revoke', style: TextStyle(color: Colors.red, fontSize: 12)),
+                                )
+                              : null,
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

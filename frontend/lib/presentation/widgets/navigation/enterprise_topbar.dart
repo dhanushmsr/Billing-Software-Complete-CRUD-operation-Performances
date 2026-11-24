@@ -25,139 +25,183 @@ class EnterpriseTopbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: AppColors.slate200, width: 1)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.menu_rounded, size: 20, color: AppColors.slate700),
-            tooltip: 'Toggle Navigation',
-            onPressed: onToggleSidebar,
-          ),
-          if (onBack != null) ...[
-            const SizedBox(width: 4),
-            IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, size: 20, color: AppColors.slate800),
-              tooltip: 'Go Back',
-              onPressed: onBack,
-            ),
-          ],
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (breadcrumbs.isNotEmpty)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (int i = 0; i < breadcrumbs.length; i++) ...[
-                          Text(
-                            breadcrumbs[i],
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: i == breadcrumbs.length - 1 ? FontWeight.w600 : FontWeight.w400,
-                              color: i == breadcrumbs.length - 1 ? AppColors.slate700 : AppColors.slate400,
-                            ),
-                          ),
-                          if (i < breadcrumbs.length - 1)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 4),
-                              child: Icon(Icons.chevron_right_rounded, size: 12, color: AppColors.slate400),
-                            ),
-                        ],
-                      ],
-                    ),
-                  ),
-                Text(
-                  pageTitle,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.slate900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktop = constraints.maxWidth >= 960;
+        final isTablet = constraints.maxWidth >= 680 && constraints.maxWidth < 960;
+        final isMobile = constraints.maxWidth < 680;
 
-          // Search Pill
-          InkWell(
-            onTap: onSearchTriggered,
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: AppColors.slate100,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.slate200),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.search_rounded, size: 16, color: AppColors.slate500),
-                  SizedBox(width: 8),
-                  Text(
-                    'Search...',
-                    style: TextStyle(fontSize: 12, color: AppColors.slate500),
-                  ),
-                  SizedBox(width: 16),
-                  Text(
-                    '⌘K',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.slate400,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          // Mode Badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: isOnline ? AppColors.primaryLight : AppColors.successLight,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: isOnline ? AppColors.primaryBorder : AppColors.successBorder),
+        return ClipRect(
+          child: Container(
+            height: 64,
+            padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 16),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: AppColors.slate200, width: 1)),
             ),
             child: Row(
               children: [
-                Icon(
-                  isOnline ? Icons.cloud_done_rounded : Icons.wifi_off_rounded,
-                  size: 13,
-                  color: isOnline ? AppColors.primary : AppColors.success,
+                IconButton(
+                  icon: const Icon(Icons.menu_rounded, size: 20, color: AppColors.slate700),
+                  tooltip: 'Toggle Navigation',
+                  onPressed: onToggleSidebar,
                 ),
-                const SizedBox(width: 5),
-                Text(
-                  modeLabel,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: isOnline ? AppColors.primary : AppColors.success,
-                    letterSpacing: 0.3,
+                if (onBack != null) ...[
+                  const SizedBox(width: 2),
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_rounded, size: 20, color: AppColors.slate800),
+                    tooltip: 'Go Back',
+                    onPressed: onBack,
+                  ),
+                ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isDesktop && breadcrumbs.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (int i = 0; i < breadcrumbs.length; i++) ...[
+                                  Text(
+                                    breadcrumbs[i],
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: i == breadcrumbs.length - 1 ? FontWeight.w600 : FontWeight.w400,
+                                      color: i == breadcrumbs.length - 1 ? AppColors.slate700 : AppColors.slate400,
+                                    ),
+                                    softWrap: false,
+                                  ),
+                                  if (i < breadcrumbs.length - 1)
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(horizontal: 4),
+                                      child: Icon(Icons.chevron_right_rounded, size: 12, color: AppColors.slate400),
+                                    ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      Text(
+                        pageTitle,
+                        style: TextStyle(
+                          fontSize: isMobile ? 14 : 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.slate900,
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: 8),
+
+                // Search Control
+                if (!isDesktop)
+                  IconButton(
+                    icon: const Icon(Icons.search_rounded, size: 20, color: AppColors.slate600),
+                    tooltip: 'Search...',
+                    onPressed: onSearchTriggered,
+                  )
+                else
+                  InkWell(
+                    onTap: onSearchTriggered,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: AppColors.slate100,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.slate200),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.search_rounded, size: 16, color: AppColors.slate500),
+                          SizedBox(width: 8),
+                          Text(
+                            'Search...',
+                            style: TextStyle(fontSize: 12, color: AppColors.slate500),
+                          ),
+                          SizedBox(width: 16),
+                          Text(
+                            '⌘K',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.slate400,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                // Mode Badge: icon-only on mobile, full pill on desktop/tablet
+                const SizedBox(width: 6),
+                if (isMobile)
+                  Tooltip(
+                    message: modeLabel,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: isOnline ? AppColors.primaryLight : AppColors.successLight,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: isOnline ? AppColors.primaryBorder : AppColors.successBorder),
+                      ),
+                      child: Icon(
+                        isOnline ? Icons.cloud_done_rounded : Icons.wifi_off_rounded,
+                        size: 14,
+                        color: isOnline ? AppColors.primary : AppColors.success,
+                      ),
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isOnline ? AppColors.primaryLight : AppColors.successLight,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: isOnline ? AppColors.primaryBorder : AppColors.successBorder),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isOnline ? Icons.cloud_done_rounded : Icons.wifi_off_rounded,
+                          size: 13,
+                          color: isOnline ? AppColors.primary : AppColors.success,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          modeLabel,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: isOnline ? AppColors.primary : AppColors.success,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                if (quickAction != null) ...[
+                  const SizedBox(width: 6),
+                  quickAction!,
+                ],
               ],
             ),
           ),
-
-          if (quickAction != null) ...[
-            const SizedBox(width: 12),
-            quickAction!,
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }

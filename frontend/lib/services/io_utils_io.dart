@@ -38,3 +38,10 @@ void triggerDownloadOrOpenUrl(String url, {String? filename}) {
     }
   } catch (_) {}
 }
+
+void triggerBinaryFileDownload(List<int> bytes, String filename) {
+  try {
+    final file = File(filename);
+    file.writeAsBytesSync(bytes, flush: true);
+  } catch (_) {}
+}

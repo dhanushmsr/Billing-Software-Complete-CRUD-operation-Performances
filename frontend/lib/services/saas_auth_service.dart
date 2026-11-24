@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import '../domain/repositories/i_business_repository.dart';
 import 'api_client.dart';
 
@@ -245,6 +246,28 @@ class SaasAuthService {
     return res as Map<String, dynamic>;
   }
 
+  /// Updates an existing tenant user's permissions, individual overrides, active status, or credentials.
+  Future<Map<String, dynamic>> updateTenantUser(
+    String userId, {
+    String? fullName,
+    String? role,
+    List<String>? permissions,
+    Map<String, dynamic>? permissionOverrides,
+    bool? isActive,
+    String? password,
+  }) async {
+    final body = <String, dynamic>{};
+    if (fullName != null) body['full_name'] = fullName;
+    if (role != null) body['role'] = role;
+    if (permissions != null) body['permissions'] = permissions;
+    if (permissionOverrides != null) body['permission_overrides'] = permissionOverrides;
+    if (isActive != null) body['is_active'] = isActive;
+    if (password != null) body['password'] = password;
+
+    final res = await apiClient.put('/users/$userId', body: body);
+    return res as Map<String, dynamic>;
+  }
+
   /// Gets current tenant subscription plan and manager seat utilization.
   Future<Map<String, dynamic>> getTenantSubscription() async {
     final res = await apiClient.get('/tenants/subscription');
@@ -314,6 +337,10 @@ class SaasAuthService {
     await apiClient.put('/super-admin/plans/$planId', body: updateData);
   }
 
+  Future<void> deletePlan(String planId) async {
+    await apiClient.delete('/super-admin/plans/$planId');
+  }
+
   Future<Map<String, dynamic>> getPlatformAnalytics() async {
     final res = await apiClient.get('/super-admin/analytics');
     return res as Map<String, dynamic>;
@@ -329,8 +356,26 @@ class SaasAuthService {
     return [];
   }
 
+  Future<Map<String, dynamic>> createFeature(Map<String, dynamic> featureData) async {
+    final res = await apiClient.post('/super-admin/features', body: featureData);
+    return res as Map<String, dynamic>;
+  }
+
   Future<void> updateFeature(String featureId, Map<String, dynamic> updateData) async {
     await apiClient.put('/super-admin/features/$featureId', body: updateData);
+  }
+
+  Future<List<Map<String, dynamic>>> listCustomerOverrides(String tenantId) async {
+    final res = await apiClient.get('/super-admin/tenants/$tenantId/overrides');
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> getTenantEntitlementsSummary(String tenantId) async {
+    final res = await apiClient.get('/super-admin/tenants/$tenantId/entitlements');
+    return res as Map<String, dynamic>;
   }
 
   Future<void> setCustomerOverride(String tenantId, Map<String, dynamic> overrideData) async {
@@ -341,7 +386,44 @@ class SaasAuthService {
     await apiClient.delete('/super-admin/tenants/$tenantId/overrides/$featureId');
   }
 
+  Future<List<Map<String, dynamic>>> listAuditLogs({int limit = 50, int skip = 0}) async {
+    final res = await apiClient.get('/super-admin/audit-logs', queryParams: {'limit': limit, 'skip': skip});
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> listPlatformDevices({int limit = 50, int skip = 0}) async {
+    final res = await apiClient.get('/super-admin/devices', queryParams: {'limit': limit, 'skip': skip});
+    if (res is List) {
+      return res.map((e) => e as Map<String, dynamic>).toList();
+    }
+    return [];
+  }
+
+  Future<void> revokePlatformDevice(String deviceId) async {
+    await apiClient.delete('/super-admin/devices/$deviceId');
+  }
+
   // ================= Tenant Business Customization & Entitlements =================
+
+  Future<Map<String, dynamic>> getTenantProfile() async {
+    final res = await apiClient.get('/tenants/profile');
+    return res as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateTenantProfile(Map<String, dynamic> profileData) async {
+    final res = await apiClient.put('/tenants/profile', body: profileData);
+    return res as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createBranch(String branchName, {String address = '', String phone = ''}) async {
+    final res = await apiClient.post(
+      '/tenants/branches?branch_name=${Uri.encodeComponent(branchName)}&address=${Uri.encodeComponent(address)}&phone=${Uri.encodeComponent(phone)}',
+    );
+    return res as Map<String, dynamic>;
+  }
 
   Future<Map<String, dynamic>> getTenantEntitlements() async {
     final res = await apiClient.get('/tenants/me/entitlements');
@@ -383,6 +465,10 @@ class SaasAuthService {
     return res as Map<String, dynamic>;
   }
 
+  Future<void> deleteInvoiceTemplate(String templateId) async {
+    await apiClient.delete('/invoice-templates/$templateId');
+  }
+
   // ================= Device Security & Anti-Sharing =================
 
   Future<List<Map<String, dynamic>>> listRegisteredDevices() async {
@@ -414,6 +500,54 @@ class SaasAuthService {
 
   Future<void> deleteFilterPreset(String presetId) async {
     await apiClient.delete('/filters/$presetId');
+  }
+
+  // ================= Excel Import & Export Center =================
+
+  Future<Uint8List> downloadExcelProductTemplate() async {
+    return await apiClient.getBytes('/excel/products/template');
+  }
+
+  Future<Map<String, dynamic>> importProductsExcel(
+    List<int> fileBytes,
+    String filename, {
+    String duplicateStrategy = 'skip',
+  }) async {
+    final res = await apiClient.uploadMultipart(
+      '/excel/products/import',
+      fileBytes,
+      filename,
+      queryParams: {'duplicate_strategy': duplicateStrategy},
+    );
+    return res as Map<String, dynamic>;
+  }
+
+  Future<Uint8List> exportProductsExcel({
+    String? categoryId,
+    bool? isActive,
+    String? search,
+  }) async {
+    return await apiClient.getBytes('/excel/products/export', queryParams: {
+      if (categoryId != null && categoryId.isNotEmpty) 'category_id': categoryId,
+      if (isActive != null) 'is_active': isActive,
+      if (search != null && search.isNotEmpty) 'search': search,
+    });
+  }
+
+  Future<Uint8List> exportInvoicesExcel({
+    String? startDate,
+    String? endDate,
+    String? paymentMethod,
+    String? paymentStatus,
+    String? status,
+  }) async {
+    return await apiClient.getBytes('/excel/invoices/export', queryParams: {
+      if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+      if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+      if (paymentMethod != null && paymentMethod.isNotEmpty) 'payment_method': paymentMethod,
+      if (paymentStatus != null && paymentStatus.isNotEmpty) 'payment_status': paymentStatus,
+      if (status != null && status.isNotEmpty) 'status': status,
+    });
   }
 
 }

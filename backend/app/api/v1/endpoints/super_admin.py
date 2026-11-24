@@ -139,6 +139,55 @@ async def update_plan(
     return PlanResponse(**result)
 
 
+@router.delete("/plans/{plan_id}")
+async def delete_or_archive_plan(
+    plan_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Safely deletes or archives a subscription plan."""
+    plan_key = plan_id.lower()
+    plan = await db.plans.find_one({"plan_id": plan_key})
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
+
+    # Check if active tenants are currently subscribed to this plan
+    tenants_using = await db.tenants.count_documents({"plan_id": plan_key})
+    now = datetime.now(timezone.utc)
+
+    if tenants_using > 0:
+        # Safely archive plan so existing tenants aren't corrupted
+        await db.plans.update_one(
+            {"plan_id": plan_key},
+            {"$set": {"is_active": False, "updated_at": now}},
+        )
+        await db.audit_logs.insert_one({
+            "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+            "tenant_id": "platform",
+            "user_id": current_user["user_id"],
+            "action": "PLAN_ARCHIVED",
+            "resource": "plans",
+            "details": f"Archived plan {plan_key} ({tenants_using} active tenants still assigned)",
+            "created_at": now,
+        })
+        return {
+            "message": f"Plan '{plan_key}' is assigned to {tenants_using} vendor(s) and has been safely archived (deactivated from new subscriptions).",
+            "status": "ARCHIVED",
+        }
+
+    await db.plans.delete_one({"plan_id": plan_key})
+    await db.audit_logs.insert_one({
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": "platform",
+        "user_id": current_user["user_id"],
+        "action": "PLAN_DELETED",
+        "resource": "plans",
+        "details": f"Deleted plan {plan_key}",
+        "created_at": now,
+    })
+    return {"message": f"Plan '{plan_key}' deleted successfully", "status": "DELETED"}
+
+
 @router.get("/analytics")
 async def platform_analytics(
     db: AsyncIOMotorDatabase = Depends(get_database),
@@ -466,3 +515,47 @@ async def list_audit_logs(
         l["_id"] = str(l["_id"])
         logs.append(l)
     return logs
+
+
+@router.get("/devices")
+async def list_all_devices(
+    limit: int = 50,
+    skip: int = 0,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Lists all registered devices across all tenants."""
+    cursor = db.devices.find().skip(skip).limit(limit).sort("last_seen_at", -1)
+    devices = []
+    async for d in cursor:
+        d.pop("_id", None)
+        devices.append(d)
+    return devices
+
+
+@router.delete("/devices/{device_id}")
+async def revoke_platform_device(
+    device_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Platform-level revocation of a registered device terminal."""
+    device = await db.devices.find_one({"device_id": device_id})
+    if not device:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+
+    now = datetime.now(timezone.utc)
+    await db.devices.update_one(
+        {"device_id": device_id},
+        {"$set": {"is_active": False, "revoked_at": now}},
+    )
+    await db.audit_logs.insert_one({
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": device.get("tenant_id", "platform"),
+        "user_id": current_user["user_id"],
+        "action": "DEVICE_REVOKED_BY_SUPER_ADMIN",
+        "resource": "devices",
+        "details": f"Revoked terminal {device.get('device_name')} ({device_id})",
+        "created_at": now,
+    })
+    return {"message": "Device access revoked successfully", "device_id": device_id}

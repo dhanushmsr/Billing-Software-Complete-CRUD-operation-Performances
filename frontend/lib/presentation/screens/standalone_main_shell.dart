@@ -11,7 +11,10 @@ import '../widgets/navigation/enterprise_sidebar.dart';
 import '../widgets/navigation/enterprise_topbar.dart';
 import '../widgets/navigation/global_search_dialog.dart';
 import 'billing_screen.dart';
+import 'customization_center_screen.dart';
+import 'excel_center_screen.dart';
 import 'inventory_screen.dart';
+import 'invoice_designer_screen.dart';
 import 'mode_select_screen.dart';
 import 'reports_screen.dart';
 import 'sales_screen.dart';
@@ -64,12 +67,14 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
 
     // 2. Sales & POS Operations
     groups.add(
-      const NavGroup(
+      NavGroup(
         title: 'Operations',
         items: [
-          NavItem(id: 'billing', label: 'POS Billing Desk', icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale_rounded, badge: 'POS', badgeColor: AppColors.primary),
-          NavItem(id: 'sales', label: 'Sales Ledger & Invoices', icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded),
-          NavItem(id: 'inventory', label: 'Product Inventory', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded),
+          const NavItem(id: 'billing', label: 'POS Billing Desk', icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale_rounded, badge: 'POS', badgeColor: AppColors.primary),
+          const NavItem(id: 'sales', label: 'Sales Ledger & Invoices', icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded),
+          const NavItem(id: 'inventory', label: 'Product Inventory', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded),
+          if (!isCashier)
+            const NavItem(id: 'excel', label: 'Excel Import / Export', icon: Icons.table_view_outlined, activeIcon: Icons.table_view_rounded),
         ],
       ),
     );
@@ -82,6 +87,12 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
           const NavItem(id: 'staff', label: 'Staff & Permissions', icon: Icons.people_outline_rounded, activeIcon: Icons.people_alt_rounded),
         );
       }
+      mgmtItems.add(
+        const NavItem(id: 'customization', label: 'Customization Center', icon: Icons.tune_outlined, activeIcon: Icons.tune_rounded),
+      );
+      mgmtItems.add(
+        const NavItem(id: 'designer', label: 'Invoice Designer', icon: Icons.design_services_outlined, activeIcon: Icons.design_services_rounded),
+      );
       mgmtItems.add(
         const NavItem(id: 'settings', label: 'Store Settings Hub', icon: Icons.settings_outlined, activeIcon: Icons.settings_rounded),
       );
@@ -100,12 +111,18 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
         return const BillingScreen();
       case 'inventory':
         return const InventoryScreen();
+      case 'excel':
+        return const ExcelCenterScreen();
       case 'sales':
         return const SalesScreen();
       case 'reports':
         return ReportsScreen(onBack: () => setState(() => _activeSection = 'overview'));
       case 'staff':
         return const StaffManagementScreen();
+      case 'customization':
+        return const CustomizationCenterScreen();
+      case 'designer':
+        return const InvoiceDesignerScreen();
       case 'settings':
         return const SettingsHubScreen();
       default:
@@ -121,12 +138,18 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
         return 'POS Billing & Quick Checkout';
       case 'inventory':
         return 'Catalogue & Stock Management';
+      case 'excel':
+        return 'Excel Bulk Operations & Ledgers';
       case 'sales':
         return 'Sales History & Invoices';
       case 'reports':
         return 'Business Reports & Analytics';
       case 'staff':
         return 'Team Members & Seat Quota';
+      case 'customization':
+        return 'Business Customization Center';
+      case 'designer':
+        return 'Visual Invoice Template Designer';
       case 'settings':
         return 'Store Settings Hub';
       default:
@@ -149,38 +172,33 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
     final homeSection = isCashier ? 'billing' : 'overview';
     final canGoBack = _activeSection != homeSection;
 
-    return Scaffold(
-      backgroundColor: AppColors.slate50,
-      drawer: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 800) {
-            return Drawer(
-              backgroundColor: AppColors.slate900,
-              child: EnterpriseSidebar(
-                groups: navGroups,
-                activeItemId: _activeSection,
-                onItemSelected: (id) {
-                  setState(() => _activeSection = id);
-                  Navigator.pop(context);
-                },
-                isCollapsed: false,
-                onToggleCollapse: () {},
-                brandTitle: business?.name ?? 'UNIVERSAL BILLING',
-                subtitle: isSaas ? 'SaaS Multi-Tenant Cloud' : 'Offline Standalone',
-                userName: user?.fullName ?? business?.name ?? 'Store User',
-                userRole: role,
-                onLogout: () => _confirmLogout(context),
-              ),
-            );
-          }
-          return const SizedBox.shrink();
-        },
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 800;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 1024;
 
-          return Row(
+        return Scaffold(
+          backgroundColor: AppColors.slate50,
+          drawer: isWide
+              ? null
+              : Drawer(
+                  backgroundColor: AppColors.slate900,
+                  child: EnterpriseSidebar(
+                    groups: navGroups,
+                    activeItemId: _activeSection,
+                    onItemSelected: (id) {
+                      setState(() => _activeSection = id);
+                      Navigator.pop(context);
+                    },
+                    isCollapsed: false,
+                    onToggleCollapse: () {},
+                    brandTitle: business?.name ?? 'UNIVERSAL BILLING',
+                    subtitle: isSaas ? 'SaaS Multi-Tenant Cloud' : 'Offline Standalone',
+                    userName: user?.fullName ?? business?.name ?? 'Store User',
+                    userRole: role,
+                    onLogout: () => _confirmLogout(context),
+                  ),
+                ),
+          body: Row(
             children: [
               if (isWide)
                 EnterpriseSidebar(
@@ -196,42 +214,46 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
                   onLogout: () => _confirmLogout(context),
                 ),
               Expanded(
-                child: Column(
-                  children: [
-                    EnterpriseTopbar(
-                      pageTitle: _getPageTitle(),
-                      breadcrumbs: [
-                        business?.name ?? 'Store',
-                        isSaas ? 'Cloud SaaS' : 'Standalone',
-                        _getPageTitle(),
+                child: Builder(
+                  builder: (scaffoldCtx) {
+                    return Column(
+                      children: [
+                        EnterpriseTopbar(
+                          pageTitle: _getPageTitle(),
+                          breadcrumbs: [
+                            business?.name ?? 'Store',
+                            isSaas ? 'Cloud SaaS' : 'Standalone',
+                            _getPageTitle(),
+                          ],
+                          onToggleSidebar: () {
+                            if (isWide) {
+                              setState(() => _isSidebarCollapsed = !_isSidebarCollapsed);
+                            } else {
+                              Scaffold.of(scaffoldCtx).openDrawer();
+                            }
+                          },
+                          onSearchTriggered: () => _openSearchDialog(context),
+                          modeLabel: isSaas ? 'ONLINE SAAS • $role' : 'OFFLINE STANDALONE • LOCAL',
+                          isOnline: isSaas,
+                          onBack: canGoBack ? () => setState(() => _activeSection = homeSection) : null,
+                          quickAction: _activeSection != 'billing'
+                              ? FilledButton.icon(
+                                  onPressed: () => setState(() => _activeSection = 'billing'),
+                                  icon: const Icon(Icons.point_of_sale_rounded, size: 16),
+                                  label: const Text('+ Quick POS Sale'),
+                                )
+                              : null,
+                        ),
+                        Expanded(child: _buildActiveScreen()),
                       ],
-                      onToggleSidebar: () {
-                        if (isWide) {
-                          setState(() => _isSidebarCollapsed = !_isSidebarCollapsed);
-                        } else {
-                          Scaffold.of(context).openDrawer();
-                        }
-                      },
-                      onSearchTriggered: () => _openSearchDialog(context),
-                      modeLabel: isSaas ? 'ONLINE SAAS • $role' : 'OFFLINE STANDALONE • LOCAL',
-                      isOnline: isSaas,
-                      onBack: canGoBack ? () => setState(() => _activeSection = homeSection) : null,
-                      quickAction: _activeSection != 'billing'
-                          ? FilledButton.icon(
-                              onPressed: () => setState(() => _activeSection = 'billing'),
-                              icon: const Icon(Icons.point_of_sale_rounded, size: 16),
-                              label: const Text('+ Quick POS Sale'),
-                            )
-                          : null,
-                    ),
-                    Expanded(child: _buildActiveScreen()),
-                  ],
+                    );
+                  },
                 ),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 

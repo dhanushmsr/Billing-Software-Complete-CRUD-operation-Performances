@@ -5,6 +5,7 @@ import '../../core/financial.dart';
 import '../../domain/models/product.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';
+import 'excel_center_screen.dart';
 
 class InventoryScreen extends StatefulWidget {
   const InventoryScreen({super.key});
@@ -248,7 +249,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         catalog.loadCatalog(lowStockOnly: val);
                       },
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ExcelCenterScreen()),
+                      ).then((_) => catalog.loadCatalog()),
+                      icon: const Icon(Icons.table_view_rounded, size: 18),
+                      label: const Text('Excel Operations', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F172A),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     ElevatedButton.icon(
                       onPressed: () => _openProductDialog(),
                       icon: const Icon(Icons.add_rounded, size: 18),

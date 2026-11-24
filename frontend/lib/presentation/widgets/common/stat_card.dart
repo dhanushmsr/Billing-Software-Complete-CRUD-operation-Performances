@@ -28,107 +28,121 @@ class DashboardStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.slate200),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 240;
+
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: AppColors.slate200),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: EdgeInsets.all(isCompact ? 14 : 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: AppTypography.statLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: iconBg ?? AppColors.primaryLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 18,
-                      color: iconColor ?? AppColors.primary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                value,
-                style: AppTypography.statValue,
-              ),
-              if (trendText != null || subtitle != null) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    if (trendText != null) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isPositiveTrend == true
-                              ? AppColors.successLight
-                              : (isPositiveTrend == false ? AppColors.dangerLight : AppColors.slate100),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isPositiveTrend != null)
-                              Icon(
-                                isPositiveTrend == true
-                                    ? Icons.arrow_upward_rounded
-                                    : Icons.arrow_downward_rounded,
-                                size: 11,
-                                color: isPositiveTrend == true ? AppColors.success : AppColors.danger,
-                              ),
-                            const SizedBox(width: 2),
-                            Text(
-                              trendText!,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: isPositiveTrend == true
-                                    ? AppColors.success
-                                    : (isPositiveTrend == false ? AppColors.danger : AppColors.slate600),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    if (subtitle != null)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
                       Expanded(
                         child: Text(
-                          subtitle!,
-                          style: AppTypography.bodySmall,
+                          title,
+                          style: AppTypography.statLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: iconBg ?? AppColors.primaryLight,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Icon(
+                          icon,
+                          size: 16,
+                          color: iconColor ?? AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: isCompact ? 22 : 28,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.slate900,
+                      letterSpacing: -0.5,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (trendText != null || subtitle != null) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        if (trendText != null) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isPositiveTrend == true
+                                  ? AppColors.successLight
+                                  : (isPositiveTrend == false ? AppColors.dangerLight : AppColors.slate100),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isPositiveTrend != null)
+                                  Icon(
+                                    isPositiveTrend == true
+                                        ? Icons.arrow_upward_rounded
+                                        : Icons.arrow_downward_rounded,
+                                    size: 10,
+                                    color: isPositiveTrend == true ? AppColors.success : AppColors.danger,
+                                  ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  trendText!,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: isPositiveTrend == true
+                                        ? AppColors.success
+                                        : (isPositiveTrend == false ? AppColors.danger : AppColors.slate600),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        if (subtitle != null)
+                          Expanded(
+                            child: Text(
+                              subtitle!,
+                              style: AppTypography.bodySmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
-                ),
-              ],
-            ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
