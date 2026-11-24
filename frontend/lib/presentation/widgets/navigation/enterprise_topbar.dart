@@ -30,6 +30,7 @@ class EnterpriseTopbar extends StatelessWidget {
         final isDesktop = constraints.maxWidth >= 960;
         final isTablet = constraints.maxWidth >= 680 && constraints.maxWidth < 960;
         final isMobile = constraints.maxWidth < 680;
+        final showBreadcrumbs = constraints.maxWidth >= 1080 && breadcrumbs.isNotEmpty;
 
         return ClipRect(
           child: Container(
@@ -61,7 +62,7 @@ class EnterpriseTopbar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (isDesktop && breadcrumbs.isNotEmpty)
+                      if (showBreadcrumbs)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 2),
                           child: SingleChildScrollView(

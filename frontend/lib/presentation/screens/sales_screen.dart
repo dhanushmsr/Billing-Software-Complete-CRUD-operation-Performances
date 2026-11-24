@@ -8,6 +8,7 @@ import '../../services/printing_service.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/sales_provider.dart';
+import '../providers/saas_auth_provider.dart';
 
 class SalesScreen extends StatefulWidget {
   const SalesScreen({super.key});
@@ -138,8 +139,13 @@ class _SalesScreenState extends State<SalesScreen> {
             ),
           ),
           actions: [
-            // Return action
-            if (invoice.status == 'COMPLETED')
+            // Return action (Gated by Store Owner or Staff 'billing:return' permission)
+            if (invoice.status == 'COMPLETED' &&
+                (!context.read<SaasAuthProvider>().isAuthenticated ||
+                    context.read<SaasAuthProvider>().currentUser?.role == 'VENDOR_OWNER' ||
+                    context.read<SaasAuthProvider>().currentUser?.role == 'VENDOR_ADMIN' ||
+                    context.read<SaasAuthProvider>().currentUser?.role == 'SUPER_ADMIN' ||
+                    context.read<SaasAuthProvider>().hasPermission('billing:return')))
               TextButton.icon(
                 onPressed: () {
                   Navigator.of(ctx).pop();

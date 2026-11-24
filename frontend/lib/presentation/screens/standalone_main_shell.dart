@@ -45,41 +45,78 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
     });
   }
 
-  List<NavGroup> _buildNavGroups(bool isSaas, String role) {
+  List<NavGroup> _buildNavGroups(bool isSaas, String role, SaasAuthProvider saasAuth) {
     final r = role.toUpperCase();
-    final isCashier = isSaas && (r == 'CASHIER');
     final isOwner = !isSaas || (r == 'VENDOR_OWNER' || r == 'VENDOR_ADMIN' || r == 'OWNER' || r == 'SUPER_ADMIN');
 
     final groups = <NavGroup>[];
 
-    // 1. Intelligence / Overview Group (Hidden for plain Cashiers)
-    if (!isCashier) {
-      groups.add(
-        const NavGroup(
-          title: 'Intelligence',
-          items: [
-            NavItem(id: 'overview', label: 'Store Overview', icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard_rounded),
-            NavItem(id: 'reports', label: 'Reports & Analytics', icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart_rounded),
-          ],
-        ),
-      );
+    // 1. Intelligence / Overview Group
+    // Enforces Super Admin feature entitlement ('reports.advanced') and Staff permission ('reports:view')
+    final canViewReports = isOwner || saasAuth.hasPermission('reports:view');
+    final hasAdvancedReports = saasAuth.hasFeature('reports.advanced');
+
+    if (canViewReports) {
+      final intelItems = <NavItem>[
+        const NavItem(id: 'overview', label: 'Store Overview', icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard_rounded),
+      ];
+      if (hasAdvancedReports) {
+        intelItems.add(
+          const NavItem(id: 'reports', label: 'Reports & Analytics', icon: Icons.bar_chart_outlined, activeIcon: Icons.bar_chart_rounded),
+        );
+      }
+      groups.add(NavGroup(title: 'Intelligence', items: intelItems));
     }
 
     // 2. Sales & POS Operations
-    groups.add(
-      NavGroup(
-        title: 'Operations',
-        items: [
-          const NavItem(id: 'billing', label: 'POS Billing Desk', icon: Icons.point_of_sale_outlined, activeIcon: Icons.point_of_sale_rounded, badge: 'POS', badgeColor: AppColors.primary),
-          const NavItem(id: 'sales', label: 'Sales Ledger & Invoices', icon: Icons.receipt_long_outlined, activeIcon: Icons.receipt_long_rounded),
-          const NavItem(id: 'inventory', label: 'Product Inventory', icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2_rounded),
-          if (!isCashier)
-            const NavItem(id: 'excel', label: 'Excel Import / Export', icon: Icons.table_view_outlined, activeIcon: Icons.table_view_rounded),
-        ],
-      ),
-    );
+    final canCreateBilling = isOwner || saasAuth.hasPermission('billing:create') || saasAuth.hasPermission('billing:*');
+    final canReadBilling = isOwner || saasAuth.hasPermission('billing:read') || saasAuth.hasPermission('billing:*');
+    final canReadCatalog = isOwner || saasAuth.hasPermission('catalog:read') || saasAuth.hasPermission('catalog:*');
+    final canWriteCatalog = isOwner || saasAuth.hasPermission('catalog:write') || saasAuth.hasPermission('catalog:*');
+    final hasCoreInventory = saasAuth.hasFeature('inventory.core');
+    final hasExcelEntitlement = saasAuth.hasFeature('inventory.excel_import') || saasAuth.hasFeature('inventory.excel_export');
 
-    // 3. Management & Team (Only for Store Owners)
+    final opItems = <NavItem>[];
+    if (canCreateBilling || canReadBilling) {
+      opItems.add(const NavItem(
+        id: 'billing',
+        label: 'POS Billing Desk',
+        icon: Icons.point_of_sale_outlined,
+        activeIcon: Icons.point_of_sale_rounded,
+        badge: 'POS',
+        badgeColor: AppColors.primary,
+      ));
+    }
+    if (canReadBilling) {
+      opItems.add(const NavItem(
+        id: 'sales',
+        label: 'Sales Ledger & Invoices',
+        icon: Icons.receipt_long_outlined,
+        activeIcon: Icons.receipt_long_rounded,
+      ));
+    }
+    if (hasCoreInventory && canReadCatalog) {
+      opItems.add(const NavItem(
+        id: 'inventory',
+        label: 'Product Inventory',
+        icon: Icons.inventory_2_outlined,
+        activeIcon: Icons.inventory_2_rounded,
+      ));
+    }
+    if (hasCoreInventory && hasExcelEntitlement && (canWriteCatalog || saasAuth.hasPermission('excel:import'))) {
+      opItems.add(const NavItem(
+        id: 'excel',
+        label: 'Excel Import / Export',
+        icon: Icons.table_view_outlined,
+        activeIcon: Icons.table_view_rounded,
+      ));
+    }
+
+    if (opItems.isNotEmpty) {
+      groups.add(NavGroup(title: 'Operations', items: opItems));
+    }
+
+    // 3. Management & Team (Strictly for Business Owners / Admins; hidden from managers & cashiers)
     if (isOwner) {
       final mgmtItems = <NavItem>[];
       if (isSaas) {
@@ -90,9 +127,11 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
       mgmtItems.add(
         const NavItem(id: 'customization', label: 'Customization Center', icon: Icons.tune_outlined, activeIcon: Icons.tune_rounded),
       );
-      mgmtItems.add(
-        const NavItem(id: 'designer', label: 'Invoice Designer', icon: Icons.design_services_outlined, activeIcon: Icons.design_services_rounded),
-      );
+      if (saasAuth.hasFeature('invoice.custom_designer')) {
+        mgmtItems.add(
+          const NavItem(id: 'designer', label: 'Invoice Designer', icon: Icons.design_services_outlined, activeIcon: Icons.design_services_rounded),
+        );
+      }
       mgmtItems.add(
         const NavItem(id: 'settings', label: 'Store Settings Hub', icon: Icons.settings_outlined, activeIcon: Icons.settings_rounded),
       );
@@ -103,7 +142,57 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
     return groups;
   }
 
-  Widget _buildActiveScreen() {
+  bool _isSectionAllowed(String sectionId, bool isSaas, String role, SaasAuthProvider saasAuth) {
+    final r = role.toUpperCase();
+    final isOwner = !isSaas || (r == 'VENDOR_OWNER' || r == 'VENDOR_ADMIN' || r == 'OWNER' || r == 'SUPER_ADMIN');
+
+    switch (sectionId) {
+      case 'overview':
+        return isOwner || saasAuth.hasPermission('reports:view');
+      case 'reports':
+        return (isOwner || saasAuth.hasPermission('reports:view')) && saasAuth.hasFeature('reports.advanced');
+      case 'billing':
+        return isOwner || saasAuth.hasPermission('billing:create') || saasAuth.hasPermission('billing:read');
+      case 'sales':
+        return isOwner || saasAuth.hasPermission('billing:read');
+      case 'inventory':
+        return saasAuth.hasFeature('inventory.core') && (isOwner || saasAuth.hasPermission('catalog:read') || saasAuth.hasPermission('inventory:adjust'));
+      case 'excel':
+        return saasAuth.hasFeature('inventory.core') &&
+            (saasAuth.hasFeature('inventory.excel_import') || saasAuth.hasFeature('inventory.excel_export')) &&
+            (isOwner || saasAuth.hasPermission('catalog:write') || saasAuth.hasPermission('excel:import'));
+      case 'staff':
+      case 'customization':
+      case 'settings':
+        return isOwner;
+      case 'designer':
+        return isOwner && saasAuth.hasFeature('invoice.custom_designer');
+      default:
+        return true;
+    }
+  }
+
+  String _getFirstAllowedSection(bool isSaas, String role, SaasAuthProvider saasAuth) {
+    const candidateSections = ['overview', 'billing', 'sales', 'inventory', 'reports'];
+    for (final sec in candidateSections) {
+      if (_isSectionAllowed(sec, isSaas, role, saasAuth)) {
+        return sec;
+      }
+    }
+    return 'billing';
+  }
+
+  Widget _buildActiveScreen(bool isSaas, String role, SaasAuthProvider saasAuth) {
+    if (!_isSectionAllowed(_activeSection, isSaas, role, saasAuth)) {
+      final fallback = _getFirstAllowedSection(isSaas, role, saasAuth);
+      if (fallback != _activeSection) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _activeSection = fallback);
+        });
+      }
+      return const Center(child: CircularProgressIndicator());
+    }
+
     switch (_activeSection) {
       case 'overview':
         return VendorOverviewScreen(onNavigate: (sec) => setState(() => _activeSection = sec));
@@ -166,10 +255,9 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
     final business = appState.businessProfile;
     final role = isSaas ? (user?.role ?? 'CASHIER') : 'LOCAL_ADMIN';
 
-    final navGroups = _buildNavGroups(isSaas, role);
+    final navGroups = _buildNavGroups(isSaas, role, saasAuth);
 
-    final isCashier = isSaas && (role.toUpperCase() == 'CASHIER');
-    final homeSection = isCashier ? 'billing' : 'overview';
+    final homeSection = _isSectionAllowed('overview', isSaas, role, saasAuth) ? 'overview' : 'billing';
     final canGoBack = _activeSection != homeSection;
 
     return LayoutBuilder(
@@ -244,7 +332,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
                                 )
                               : null,
                         ),
-                        Expanded(child: _buildActiveScreen()),
+                        Expanded(child: _buildActiveScreen(isSaas, role, saasAuth)),
                       ],
                     );
                   },

@@ -64,13 +64,23 @@ class PrintingService {
     }
   }
 
+  static String _resolvePdfCurrencySymbol(BusinessProfile business) {
+    final sym = business.currencySymbol.trim();
+    // Helvetica PDF font lacks the Indian Rupee glyph (U+20B9) resulting in broken tofu boxes.
+    // Replace with standard, clean 'Rs. ' prefix for crisp cross-platform printing.
+    if (sym == '₹' || sym.contains('₹') || business.currencyCode.toUpperCase() == 'INR') {
+      return 'Rs. ';
+    }
+    return sym.isNotEmpty ? sym : (business.currencyCode.isNotEmpty ? '${business.currencyCode} ' : '\$');
+  }
+
   static pw.Widget _buildThermalReceipt(
     BusinessProfile business,
     Invoice invoice,
     String formattedDate,
     InvoiceTemplate template,
   ) {
-    final sym = business.currencySymbol;
+    final sym = _resolvePdfCurrencySymbol(business);
     final is58 = template.paperFormat == PaperFormat.thermal58mm;
     final titleSize = is58 ? 9.5 : 12.0;
     final textSize = is58 ? 6.5 : 8.0;
@@ -257,7 +267,7 @@ class PrintingService {
     String formattedDate,
     InvoiceTemplate template,
   ) {
-    final sym = business.currencySymbol;
+    final sym = _resolvePdfCurrencySymbol(business);
     final accentColor = _parseColor(template.accentColorHex);
 
     // UPI QR Payload

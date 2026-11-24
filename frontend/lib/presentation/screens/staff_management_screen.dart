@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/saas_auth_service.dart';
+import '../providers/saas_auth_provider.dart';
 
 class StaffManagementScreen extends StatefulWidget {
   const StaffManagementScreen({super.key});
@@ -168,8 +169,13 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                             'billing:create',
                             'billing:read',
                             'billing:return',
+                            'billing:void',
+                            'billing:edit_finalized',
                             'catalog:read',
                             'catalog:write',
+                            'inventory:adjust',
+                            'excel:import',
+                            'excel:export',
                             'reports:view',
                           ].map((perm) {
                             final isSelected = selectedPermissions.contains(perm);
@@ -246,6 +252,46 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = context.watch<SaasAuthProvider>().currentUser;
+    final role = currentUser?.role.toUpperCase() ?? '';
+    final isOwner = role == 'VENDOR_OWNER' || role == 'VENDOR_ADMIN' || role == 'OWNER' || role == 'SUPER_ADMIN';
+
+    if (!isOwner) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        appBar: AppBar(
+          title: const Text('Staff & Permissions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          backgroundColor: Colors.white,
+          elevation: 0,
+        ),
+        body: Center(
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            constraints: const BoxConstraints(maxWidth: 450),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.gpp_bad_rounded, size: 54, color: Color(0xFFEF4444)),
+                SizedBox(height: 16),
+                Text('Access Restricted', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                SizedBox(height: 8),
+                Text(
+                  'Only Business Owners have authority to manage team members and edit employee permissions. Please contact your administrator.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final maxManagers = (_subscription?['max_managers'] as num?)?.toInt() ?? 2;
     final planName = _subscription?['plan_name'] as String? ?? 'Basic Business';
     final currentManagers = _users.where((u) => u['role'] == 'MANAGER' && u['is_active'] == true).length;
@@ -484,11 +530,13 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
       'billing:create',
       'billing:read',
       'billing:return',
-      'billing:edit_finalized',
       'billing:void',
+      'billing:edit_finalized',
       'catalog:read',
       'catalog:write',
       'inventory:adjust',
+      'excel:import',
+      'excel:export',
       'reports:view',
     ];
 

@@ -5,6 +5,7 @@ import '../../core/financial.dart';
 import '../../domain/models/product.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';
+import '../providers/saas_auth_provider.dart';
 import 'excel_center_screen.dart';
 
 class InventoryScreen extends StatefulWidget {
@@ -198,7 +199,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Widget build(BuildContext context) {
     final catalog = context.watch<CatalogProvider>();
     final appState = context.watch<AppStateProvider>();
+    final saasAuth = context.watch<SaasAuthProvider>();
     final sym = appState.businessProfile?.currencySymbol ?? '₹';
+
+    final user = saasAuth.currentUser;
+    final isOwner = !saasAuth.isAuthenticated || (user?.role == 'VENDOR_OWNER' || user?.role == 'VENDOR_ADMIN' || user?.role == 'SUPER_ADMIN');
+    final canWriteCatalog = isOwner || saasAuth.hasPermission('catalog:write');
+    final hasExcelEntitlement = saasAuth.hasFeature('inventory.excel_import') || saasAuth.hasFeature('inventory.excel_export');
+    final canExcel = hasExcelEntitlement && (canWriteCatalog || saasAuth.hasPermission('excel:import'));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -249,33 +257,37 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         catalog.loadCatalog(lowStockOnly: val);
                       },
                     ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const ExcelCenterScreen()),
-                      ).then((_) => catalog.loadCatalog()),
-                      icon: const Icon(Icons.table_view_rounded, size: 18),
-                      label: const Text('Excel Operations', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF0F172A),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    if (canExcel) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ExcelCenterScreen()),
+                        ).then((_) => catalog.loadCatalog()),
+                        icon: const Icon(Icons.table_view_rounded, size: 18),
+                        label: const Text('Excel Operations', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF0F172A),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      onPressed: () => _openProductDialog(),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add Product', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ],
+                    if (canWriteCatalog) ...[
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        onPressed: () => _openProductDialog(),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Add Product', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0F172A),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ],
@@ -362,36 +374,38 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
-                                    IconButton(
-                                      icon: const Icon(Icons.edit_outlined, size: 18),
-                                      tooltip: 'Edit Product',
-                                      onPressed: () => _openProductDialog(p),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                                      tooltip: 'Archive Product',
-                                      onPressed: () async {
-                                        final confirm = await showDialog<bool>(
-                                          context: context,
-                                          builder: (ctx) => AlertDialog(
-                                            title: const Text('Deactivate Product?'),
-                                            content: Text('Remove ${p.nameEn} from active catalog? Historical invoices will remain safe.'),
-                                            actions: [
-                                              TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-                                              ElevatedButton(
-                                                onPressed: () => Navigator.of(ctx).pop(true),
-                                                style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-                                                child: const Text('Deactivate'),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                        if (confirm == true) {
-                                          await catalog.deleteProduct(p.id);
-                                        }
-                                      },
-                                    ),
+                                    if (canWriteCatalog) ...[
+                                      const SizedBox(width: 12),
+                                      IconButton(
+                                        icon: const Icon(Icons.edit_outlined, size: 18),
+                                        tooltip: 'Edit Product',
+                                        onPressed: () => _openProductDialog(p),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                        tooltip: 'Archive Product',
+                                        onPressed: () async {
+                                          final confirm = await showDialog<bool>(
+                                            context: context,
+                                            builder: (ctx) => AlertDialog(
+                                              title: const Text('Deactivate Product?'),
+                                              content: Text('Remove ${p.nameEn} from active catalog? Historical invoices will remain safe.'),
+                                              actions: [
+                                                TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+                                                ElevatedButton(
+                                                  onPressed: () => Navigator.of(ctx).pop(true),
+                                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                                                  child: const Text('Deactivate'),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          if (confirm == true) {
+                                            await catalog.deleteProduct(p.id);
+                                          }
+                                        },
+                                      ),
+                                    ],
                                   ],
                                 ),
                               );

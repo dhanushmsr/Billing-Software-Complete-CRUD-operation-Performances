@@ -214,7 +214,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                       children: [
                         EnterpriseTopbar(
                           pageTitle: _getPageTitle(),
-                          breadcrumbs: ['Platform', 'Super Admin', _getPageTitle()],
+                          breadcrumbs: ['Platform', _getPageTitle()],
                           onToggleSidebar: () {
                             if (isDesktop) {
                               setState(() => _isSidebarCollapsed = !_isSidebarCollapsed);
