@@ -9,6 +9,7 @@ from httpx import AsyncClient
 
 from app.core.config import settings
 from app.api.v1.endpoints import payments as payments_mod
+from tests.gateway_helper import setup_gateway, KEY_SECRET, WEBHOOK_SECRET
 
 API = settings.API_V1_STR
 PW = "Vendor#Secure123"
@@ -337,9 +338,11 @@ def _sig(secret, raw):
 
 async def _pending_invoice_with_order(client, mock_db, name="Pay Shop"):
     tid, tok = await make_owner(client, mock_db, name)
+    gw = await setup_gateway(client, tok)
     p = await make_product(client, tok, stock=10, price=25000)
     inv = (await client.post(f"{API}/billing/invoices", headers=H(tok), json={"payment_method": "UPI", "payment_status": "PENDING", "items": [line(p)]})).json()
     order = (await client.post(f"{API}/payments/razorpay/create-order", headers=H(tok), json={"invoice_id": inv["invoice_id"], "amount_cents": inv["total_cents"]})).json()
+    order["gw"] = gw
     return tid, tok, inv, order
 
 
@@ -353,7 +356,7 @@ async def test_order_amount_must_equal_balance_and_paid_invoice_not_payable(clie
     tid, tok, inv, order = await _pending_invoice_with_order(client, mock_db)
     wrong = await client.post(f"{API}/payments/razorpay/create-order", headers=H(tok), json={"invoice_id": inv["invoice_id"], "amount_cents": 1})
     assert wrong.status_code == 400
-    sig = _sig(settings.RAZORPAY_KEY_SECRET, f"{order['order_id']}|pay_1".encode())
+    sig = _sig(KEY_SECRET, f"{order['order_id']}|pay_1".encode())
     ok = await client.post(f"{API}/payments/razorpay/verify", headers=H(tok), json={"order_id": order["order_id"], "payment_id": "pay_1", "signature": sig})
     assert ok.status_code == 200
     again = await client.post(f"{API}/payments/razorpay/verify", headers=H(tok), json={"order_id": order["order_id"], "payment_id": "pay_1", "signature": sig})
@@ -367,7 +370,8 @@ async def test_order_amount_must_equal_balance_and_paid_invoice_not_payable(clie
 async def test_other_tenant_cannot_verify_my_order(client, mock_db):
     _, _, inv, order = await _pending_invoice_with_order(client, mock_db, "Alpha Pay")
     _, other = await make_owner(client, mock_db, "Beta Pay")
-    sig = _sig(settings.RAZORPAY_KEY_SECRET, f"{order['order_id']}|pay_x".encode())
+    await setup_gateway(client, other)  # Beta has its own keys, but Alpha's order is not Beta's
+    sig = _sig(KEY_SECRET, f"{order['order_id']}|pay_x".encode())
     r = await client.post(f"{API}/payments/razorpay/verify", headers=H(other), json={"order_id": order["order_id"], "payment_id": "pay_x", "signature": sig})
     assert r.status_code == 404
     assert (await mock_db.invoices.find_one({"invoice_id": inv["invoice_id"]}))["payment_status"] == "PENDING"
@@ -377,9 +381,9 @@ async def test_other_tenant_cannot_verify_my_order(client, mock_db):
 async def test_webhook_marks_paid_once_and_replay_is_ignored(client, mock_db):
     tid, tok, inv, order = await _pending_invoice_with_order(client, mock_db)
     raw = _captured_event(order["order_id"], "pay_w1", inv["total_cents"])
-    hdr = {"X-Razorpay-Signature": _sig(settings.RAZORPAY_WEBHOOK_SECRET, raw), "Content-Type": "application/json"}
-    r1 = await client.post(f"{API}/payments/webhook/razorpay", content=raw, headers=hdr)
-    r2 = await client.post(f"{API}/payments/webhook/razorpay", content=raw, headers=hdr)
+    hdr = {"X-Razorpay-Signature": _sig(WEBHOOK_SECRET, raw), "Content-Type": "application/json"}
+    r1 = await client.post(order["gw"]["webhook_url_path"], content=raw, headers=hdr)
+    r2 = await client.post(order["gw"]["webhook_url_path"], content=raw, headers=hdr)
     assert r1.json()["status"] == "ok" and r2.json()["status"] == "already_processed"
     assert (await mock_db.invoices.find_one({"invoice_id": inv["invoice_id"]}))["payment_status"] == "PAID"
     assert await mock_db.audit_logs.count_documents({"action": "PAYMENT_VERIFIED_CAPTURED", "tenant_id": tid}) == 1
@@ -387,15 +391,18 @@ async def test_webhook_marks_paid_once_and_replay_is_ignored(client, mock_db):
 
 @pytest.mark.asyncio
 async def test_webhook_rejects_bad_signature_and_fails_closed_without_secret(client, mock_db, monkeypatch):
-    _, _, inv, order = await _pending_invoice_with_order(client, mock_db)
+    _, tok, inv, order = await _pending_invoice_with_order(client, mock_db)
     raw = _captured_event(order["order_id"], "pay_w2", inv["total_cents"])
-    bad = await client.post(f"{API}/payments/webhook/razorpay", content=raw, headers={"X-Razorpay-Signature": "00" * 32})
+    bad = await client.post(order["gw"]["webhook_url_path"], content=raw, headers={"X-Razorpay-Signature": "00" * 32})
     assert bad.status_code == 401
-    unicode_sig = await client.post(f"{API}/payments/webhook/razorpay", content=raw, headers={"X-Razorpay-Signature": "ß".encode("latin-1") * 4})
+    unicode_sig = await client.post(order["gw"]["webhook_url_path"], content=raw, headers={"X-Razorpay-Signature": "ß".encode("latin-1") * 4})
     assert unicode_sig.status_code in (400, 401)  # must not crash (500) on non-ASCII
-    monkeypatch.setattr(settings, "RAZORPAY_WEBHOOK_SECRET", None)
-    nosecret = await client.post(f"{API}/payments/webhook/razorpay", content=raw, headers={"X-Razorpay-Signature": _sig("anything", raw)})
-    assert nosecret.status_code == 503
+    path = order["gw"]["webhook_url_path"]
+    assert (await client.post(path.rsplit("/", 1)[0] + "/not-a-real-token-xyz", content=raw,
+                              headers={"X-Razorpay-Signature": _sig(WEBHOOK_SECRET, raw)})).status_code == 404  # unknown address
+    assert (await client.delete(f"{API}/payments/gateway", headers=H(tok))).status_code == 200
+    gone = await client.post(path, content=raw, headers={"X-Razorpay-Signature": _sig(WEBHOOK_SECRET, raw)})
+    assert gone.status_code == 404  # business removed its gateway: the address no longer exists
     assert (await mock_db.invoices.find_one({"invoice_id": inv["invoice_id"]}))["payment_status"] == "PENDING"
 
 
@@ -403,14 +410,14 @@ async def test_webhook_rejects_bad_signature_and_fails_closed_without_secret(cli
 async def test_webhook_amount_mismatch_and_voided_invoice_do_not_mark_paid(client, mock_db):
     tid, tok, inv, order = await _pending_invoice_with_order(client, mock_db)
     short = _captured_event(order["order_id"], "pay_s", 100, event_id="evt_short")
-    r = await client.post(f"{API}/payments/webhook/razorpay", content=short, headers={"X-Razorpay-Signature": _sig(settings.RAZORPAY_WEBHOOK_SECRET, short)})
+    r = await client.post(order["gw"]["webhook_url_path"], content=short, headers={"X-Razorpay-Signature": _sig(WEBHOOK_SECRET, short)})
     assert r.status_code == 200
     assert (await mock_db.invoices.find_one({"invoice_id": inv["invoice_id"]}))["payment_status"] == "PENDING"
     assert await mock_db.audit_logs.find_one({"action": "WEBHOOK_AMOUNT_MISMATCH"})
 
     await client.post(f"{API}/billing/invoices/{inv['invoice_id']}/void", headers=H(tok))
     good = _captured_event(order["order_id"], "pay_v", inv["total_cents"], event_id="evt_void")
-    await client.post(f"{API}/payments/webhook/razorpay", content=good, headers={"X-Razorpay-Signature": _sig(settings.RAZORPAY_WEBHOOK_SECRET, good)})
+    await client.post(order["gw"]["webhook_url_path"], content=good, headers={"X-Razorpay-Signature": _sig(WEBHOOK_SECRET, good)})
     doc = await mock_db.invoices.find_one({"invoice_id": inv["invoice_id"]})
     assert doc["payment_status"] != "PAID" and doc["status"] == "VOIDED"
     assert (await mock_db.payments.find_one({"gateway_order_id": order["order_id"]}))["status"] == "NEEDS_REVIEW"
@@ -421,7 +428,7 @@ async def test_webhook_amount_mismatch_and_voided_invoice_do_not_mark_paid(clien
 async def test_failed_webhook_processing_is_retried_not_lost(client, mock_db, monkeypatch):
     _, _, inv, order = await _pending_invoice_with_order(client, mock_db)
     raw = _captured_event(order["order_id"], "pay_r", inv["total_cents"], event_id="evt_retry")
-    hdr = {"X-Razorpay-Signature": _sig(settings.RAZORPAY_WEBHOOK_SECRET, raw)}
+    hdr = {"X-Razorpay-Signature": _sig(WEBHOOK_SECRET, raw)}
     real = payments_mod._settle
     calls = {"n": 0}
 
@@ -435,10 +442,10 @@ async def test_failed_webhook_processing_is_retried_not_lost(client, mock_db, mo
     from httpx import ASGITransport
     from app.main import app
     async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test") as c:
-        first = await c.post(f"{API}/payments/webhook/razorpay", content=raw, headers=hdr)
+        first = await c.post(order["gw"]["webhook_url_path"], content=raw, headers=hdr)
         assert first.status_code == 500  # gateway will retry
-        assert (await mock_db.webhook_events.find_one({"event_id": "evt_retry"}))["status"] == "FAILED"
-        second = await c.post(f"{API}/payments/webhook/razorpay", content=raw, headers=hdr)
+        assert (await mock_db.webhook_events.find_one({"event_id": {"$regex": "evt_retry$"}}))["status"] == "FAILED"
+        second = await c.post(order["gw"]["webhook_url_path"], content=raw, headers=hdr)
     assert second.status_code == 200 and second.json()["status"] == "ok"
     assert (await mock_db.invoices.find_one({"invoice_id": inv["invoice_id"]}))["payment_status"] == "PAID"
 
@@ -449,8 +456,6 @@ async def test_order_creation_fails_closed_in_production_style_config_without_cr
     p = await make_product(client, tok, stock=3)
     inv = (await client.post(f"{API}/billing/invoices", headers=H(tok), json={"payment_method": "UPI", "payment_status": "PENDING", "items": [line(p)]})).json()
     monkeypatch.setattr(settings, "RAZORPAY_MOCK_ORDERS", False)
-    monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", None)
-    monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", None)
     r = await client.post(f"{API}/payments/razorpay/create-order", headers=H(tok), json={"invoice_id": inv["invoice_id"], "amount_cents": inv["total_cents"]})
     assert r.status_code == 503
 

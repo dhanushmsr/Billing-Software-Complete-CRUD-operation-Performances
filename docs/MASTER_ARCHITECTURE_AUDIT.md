@@ -134,3 +134,11 @@ Verification: backend **203 passed**, bandit clean at medium+ severity, pip-audi
 
 ## Still open (honest list)
 Flutter screens for customers, backups, payments/refunds and the invoice designer; PDF rendering from the saved template (Phase D); WebAuthn; OS secure storage for the refresh token; SQLCipher/DPAPI for the Windows database; managed KMS for the key ring; multi-document transactions around sale/stock/invoice (documented crash window); shared-store rate limiting; Git-history secret scan and secret rotation (yours to do); live-site verification.
+
+## Per-business payment gateways
+The platform-wide Razorpay settings (`RAZORPAY_KEY_ID/SECRET/WEBHOOK_SECRET`) were removed: one shared gateway cannot serve many independent businesses and would
+have made the platform the holder of everyone's payment credentials. Each business now saves its own keys (validated with the provider, encrypted with
+AAD bound to business+provider+field, never returned), gets its own unguessable webhook address and its own webhook secret, and the payment lookup in the
+webhook is scoped to that business. Providers are pluggable (`payment_service.PROVIDERS`); only Razorpay is implemented. 210 backend tests pass.
+Open: Flutter settings screen; additional providers (Stripe, PayU, Cashfree…) need an adapter each; the old shared webhook route no longer exists, so any webhook
+previously registered with Razorpay must be re-registered per business.

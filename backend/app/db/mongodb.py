@@ -262,6 +262,10 @@ async def create_indexes(db: AsyncIOMotorDatabase):
         await db.backup_chunks.create_indexes([IndexModel([("tenant_id", ASCENDING), ("backup_id", ASCENDING), ("idx", ASCENDING)], unique=True)])
         await db.restore_tokens.create_indexes([IndexModel([("token_hash", ASCENDING)], unique=True),
                                                 IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0)])
+        await db.payment_gateways.create_indexes([
+            IndexModel([("tenant_id", ASCENDING), ("provider", ASCENDING)], unique=True),
+            IndexModel([("webhook_token", ASCENDING)], unique=True),
+        ])
         await db.system_state.create_indexes([IndexModel([("key", ASCENDING)], unique=True)])
 
         # Audit logs: tamper-evident chain, one record per (scope, seq)

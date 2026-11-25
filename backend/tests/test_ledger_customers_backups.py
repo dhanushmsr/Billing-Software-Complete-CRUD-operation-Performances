@@ -8,6 +8,8 @@ import json
 import openpyxl
 import pytest
 
+from tests.gateway_helper import setup_gateway, KEY_SECRET
+
 from app.core import field_crypto as fc
 from app.core.config import settings
 from app.services import backup_service as bs
@@ -219,11 +221,12 @@ async def test_legacy_pre_ledger_invoice_is_backfilled_before_refund(client, moc
 @pytest.mark.asyncio
 async def test_gateway_payment_settles_only_the_remaining_balance(client, mock_db):
     tid, tok = await owner(client, mock_db)
+    await setup_gateway(client, tok)
     p = await product(client, tok)
     inv = await pending_invoice(client, tok, p, paid_cents=4000)
     order = (await client.post(f"{API}/payments/razorpay/create-order", headers=H(tok), json={"invoice_id": inv["invoice_id"], "amount_cents": 6000})).json()
     assert (await client.post(f"{API}/payments/razorpay/create-order", headers=H(tok), json={"invoice_id": inv["invoice_id"], "amount_cents": 10000})).status_code == 400
-    sig = hmac.new(settings.RAZORPAY_KEY_SECRET.encode(), f"{order['order_id']}|pay_x".encode(), hashlib.sha256).hexdigest()
+    sig = hmac.new(KEY_SECRET.encode(), f"{order['order_id']}|pay_x".encode(), hashlib.sha256).hexdigest()
     ok = await client.post(f"{API}/payments/razorpay/verify", headers=H(tok), json={"order_id": order["order_id"], "payment_id": "pay_x", "signature": sig})
     assert ok.status_code == 200
     doc = await mock_db.invoices.find_one({"invoice_id": inv["invoice_id"]})

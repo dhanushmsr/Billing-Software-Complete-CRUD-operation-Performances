@@ -226,11 +226,9 @@ def test_production_refuses_missing_or_default_secrets():
 
 
 def test_no_hardcoded_default_secrets_in_settings(monkeypatch):
-    for k in ("RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"):
-        monkeypatch.delenv(k, raising=False)  # test env injects placeholders; defaults must be empty
     s = Settings(_env_file=None)
     assert s.SECRET_KEY is None and s.LICENSE_SIGNING_PRIVATE_KEY is None
-    assert s.RAZORPAY_KEY_SECRET is None and s.RAZORPAY_WEBHOOK_SECRET is None
+    assert not hasattr(s, "RAZORPAY_KEY_SECRET") and not hasattr(s, "RAZORPAY_WEBHOOK_SECRET")  # platform holds no gateway keys
     assert s.ACCESS_TOKEN_EXPIRE_MINUTES <= 60
 
 
