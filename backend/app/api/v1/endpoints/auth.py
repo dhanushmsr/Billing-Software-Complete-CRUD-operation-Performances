@@ -1,8 +1,10 @@
+import os
 import uuid
 from app.services.audit import append as _audit_append
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi.responses import FileResponse
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.core.config import settings
@@ -686,9 +688,46 @@ async def request_offline_download(
     return {
         "success": True,
         "message": f"Download request registered for {payload.business_name}. An email and WhatsApp notification with payment instructions and your activation key request instructions have been dispatched.",
-        "download_url": "https://github.com/dhanushmsr/Billing-Software-Complete-CRUD-operation-Performances/releases/download/v1.0.0/UniversalBilling-Standalone-Windows.exe",
+        "download_url": "/downloads/UniversalBilling-Standalone-Windows.exe",
+        "api_download_url": "/api/v1/auth/download-standalone",
         "payment_required": True,
         "license_fee": "₹4,999 One-Time Lifetime License",
         "recipient_email": payload.email.strip().lower(),
         "recipient_phone": payload.phone.strip(),
     }
+
+
+@router.get("/download-standalone", summary="Download Windows Standalone .EXE installer")
+async def download_standalone_windows():
+    """
+    Directly streams the compiled native Windows Standalone POS executable installer.
+    Ensures users can download the binary without GitHub credentials even when the repository is private.
+    """
+    current_file = os.path.abspath(__file__)
+    endpoints_dir = os.path.dirname(current_file)
+    v1_dir = os.path.dirname(endpoints_dir)
+    api_dir = os.path.dirname(v1_dir)
+    app_dir = os.path.dirname(api_dir)
+    backend_dir = os.path.dirname(app_dir)
+    repo_root = os.path.dirname(backend_dir)
+
+    possible_paths = [
+        os.path.join(app_dir, "static", "downloads", "UniversalBilling-Standalone-Windows.exe"),
+        os.path.join(backend_dir, "app", "static", "downloads", "UniversalBilling-Standalone-Windows.exe"),
+        os.path.join(repo_root, "frontend", "web", "downloads", "UniversalBilling-Standalone-Windows.exe"),
+        os.path.join(repo_root, "UniversalBilling-Standalone-Windows.exe"),
+    ]
+    exe_path = None
+    for p in possible_paths:
+        if os.path.exists(p):
+            exe_path = p
+            break
+
+    if not exe_path:
+        raise HTTPException(status_code=404, detail="Standalone installer binary not found.")
+
+    return FileResponse(
+        path=exe_path,
+        filename="UniversalBilling-Standalone-Windows.exe",
+        media_type="application/vnd.microsoft.portable-executable",
+    )

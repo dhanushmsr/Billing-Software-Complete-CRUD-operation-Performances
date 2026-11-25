@@ -228,7 +228,7 @@ class SaasAuthService {
     return {
       'success': true,
       'message': 'Download request registered for $businessName. Activation key invoice sent to your email and phone.',
-      'download_url': 'https://github.com/dhanushmsr/Billing-Software-Complete-CRUD-operation-Performances/releases/download/v1.0.0/UniversalBilling-Standalone-Windows.exe',
+      'download_url': '/downloads/UniversalBilling-Standalone-Windows.exe',
       'payment_required': true,
       'license_fee': '₹4,999 One-Time Lifetime License',
     };

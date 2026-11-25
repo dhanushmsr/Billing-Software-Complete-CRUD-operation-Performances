@@ -172,7 +172,7 @@ class ModeSelectScreen extends StatelessWidget {
                                           );
 
                                       final downloadUrl = result['download_url'] as String? ??
-                                          'https://github.com/dhanushmsr/Billing-Software-Complete-CRUD-operation-Performances/releases/download/v1.0.0/UniversalBilling-Standalone-Windows.exe';
+                                          '/downloads/UniversalBilling-Standalone-Windows.exe';
 
                                       // Trigger browser binary download
                                       triggerDownloadOrOpenUrl(downloadUrl, filename: 'UniversalBilling-Standalone-Windows.exe');

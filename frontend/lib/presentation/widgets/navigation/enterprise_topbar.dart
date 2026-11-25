@@ -30,7 +30,7 @@ class EnterpriseTopbar extends StatelessWidget {
         final isDesktop = constraints.maxWidth >= 960;
         final isTablet = constraints.maxWidth >= 680 && constraints.maxWidth < 960;
         final isMobile = constraints.maxWidth < 680;
-        final showBreadcrumbs = constraints.maxWidth >= 1080 && breadcrumbs.isNotEmpty;
+        final showBreadcrumbs = constraints.maxWidth >= 1150 && breadcrumbs.isNotEmpty;
 
         return ClipRect(
           child: Container(
@@ -77,6 +77,8 @@ class EnterpriseTopbar extends StatelessWidget {
                                       fontWeight: i == breadcrumbs.length - 1 ? FontWeight.w600 : FontWeight.w400,
                                       color: i == breadcrumbs.length - 1 ? AppColors.slate700 : AppColors.slate400,
                                     ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     softWrap: false,
                                   ),
                                   if (i < breadcrumbs.length - 1)

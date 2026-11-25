@@ -55,3 +55,26 @@ async def test_vendor_registration_and_login(client: AsyncClient):
     me_data = me_res.json()
     assert me_data["email"] == "owner@apexpharmacy.com"
     assert me_data["role"] == "VENDOR_OWNER"
+
+
+@pytest.mark.asyncio
+async def test_offline_download_flow(client: AsyncClient):
+    # 1. Request standalone Windows offline download
+    dl_payload = {
+        "business_name": "Apex Retail Mart",
+        "email": "retail@apexretail.com",
+        "phone": "+91 95669 60500",
+    }
+    res = await client.post(f"{settings.API_V1_STR}/auth/request-offline-download", json=dl_payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert data["download_url"] == "/downloads/UniversalBilling-Standalone-Windows.exe"
+    assert data["api_download_url"] == "/api/v1/auth/download-standalone"
+
+    # 2. Test direct binary download endpoint
+    file_res = await client.get(f"{settings.API_V1_STR}/auth/download-standalone")
+    assert file_res.status_code == 200
+    assert len(file_res.content) > 1000
+    assert "application/vnd.microsoft.portable-executable" in file_res.headers.get("content-type", "")
+
