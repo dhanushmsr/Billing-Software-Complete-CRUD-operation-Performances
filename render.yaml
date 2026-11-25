@@ -53,9 +53,3 @@ services:
       # Exact HTTPS frontend origin(s), comma-separated. Startup fails if unset.
       - key: ALLOWED_ORIGINS
         sync: false
-      - key: RAZORPAY_KEY_ID
-        sync: false
-      - key: RAZORPAY_KEY_SECRET
-        sync: false
-      - key: RAZORPAY_WEBHOOK_SECRET
-        sync: false

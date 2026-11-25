@@ -30,9 +30,9 @@ Also rotate: the Atlas database user password, Razorpay key/secret/webhook secre
 | `DATA_KEYRING`, `DATA_ACTIVE_KEY_ID` | `{"kek-1":"…"}`, `kek-1` |
 | `DATA_BLIND_INDEX_KEY` | from step 1 |
 | `REQUIRE_SUPER_ADMIN_MFA` | `true` |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | live values; **do not** set `RAZORPAY_MOCK_ORDERS` |
+| _(no payment variables)_ | The platform holds **no** payment-gateway keys. Each business owner enters their own in the app (Payment settings). **Do not** set `RAZORPAY_MOCK_ORDERS`. |
 | `TRUSTED_PROXY_HOPS` | `1` |
-| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | needed for password-reset emails |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | optional; without them password-reset emails are not sent (an admin resets passwords instead) |
 | `BACKUP_INTERVAL_HOURS`, `BACKUP_RETENTION_COUNT` | `24`, `30` |
 
 Keep a copy of `DATA_KEYRING` and `DATA_BLIND_INDEX_KEY` in a password manager. **If they are lost, encrypted customer data and backups cannot be recovered.**
@@ -61,3 +61,12 @@ python -m app.cli encrypt-existing                                # encrypts cus
 `/health`, `/ready`, log in as Super Admin (MFA), register a test business, create a product, bill an invoice, partial-pay it, create + verify a backup,
 and confirm CORS only works from your Vercel origin. Roll back by redeploying the previous Render deploy; data written by the new version stays valid
 (new collections/fields are additive).
+
+## Payments are per business
+- Cash, UPI, card terminal and bank transfer are recorded through the payment ledger and need no setup.
+- To accept online payments, a business owner calls `PUT /api/v1/payments/gateway` with THEIR OWN Razorpay key id and secret. The keys are
+  checked with Razorpay, stored encrypted, and never returned. The response gives that business a private webhook address
+  (`/api/v1/payments/webhook/razorpay/<token>`) and, if no secret was supplied, a webhook secret shown once. The owner registers the address
+  (with the site's domain in front) and the secret in their own Razorpay dashboard for the `payment.captured` and `payment.failed` events.
+- A webhook can only settle payments created by the business whose address and secret it used.
+- There is no Flutter screen for this yet; use the API (or the interactive docs in non-production) until the settings screen is built.

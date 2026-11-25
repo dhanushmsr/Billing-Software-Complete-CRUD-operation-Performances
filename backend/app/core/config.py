@@ -46,10 +46,7 @@ class Settings(BaseSettings):
     MONGODB_URL: Optional[str] = None
     MONGODB_DB_NAME: str = "universal_billing_saas"
 
-    # --- Payments (no defaults; webhook verification fails closed when unset) -------
-    RAZORPAY_KEY_ID: Optional[str] = None
-    RAZORPAY_KEY_SECRET: Optional[str] = None
-    RAZORPAY_WEBHOOK_SECRET: Optional[str] = None
+    # --- Payments: the platform holds NO gateway credentials; each business saves its own (encrypted). ---
     # Development/test only: return a local stand-in order instead of calling Razorpay. Refused in production.
     RAZORPAY_MOCK_ORDERS: bool = False
 

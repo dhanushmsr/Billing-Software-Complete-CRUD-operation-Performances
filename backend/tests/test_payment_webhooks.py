@@ -4,7 +4,7 @@ import json
 import pytest
 from httpx import AsyncClient
 from app.core.config import settings
-from app.services.payment_service import razorpay_adapter
+from tests.gateway_helper import setup_gateway, KEY_SECRET, WEBHOOK_SECRET
 
 
 @pytest.mark.asyncio
@@ -20,6 +20,7 @@ async def test_razorpay_order_signature_verification_and_webhook(client: AsyncCl
         },
     )
     headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
+    gw = await setup_gateway(client, reg_res.json()["access_token"])
 
     inv_res = await client.post(
         f"{settings.API_V1_STR}/billing/invoices",
@@ -70,7 +71,7 @@ async def test_razorpay_order_signature_verification_and_webhook(client: AsyncCl
     # 4. Generate Valid HMAC-SHA256 Signature
     payment_id = "pay_valid987654"
     valid_sig = hmac.new(
-        settings.RAZORPAY_KEY_SECRET.encode("utf-8"),
+        KEY_SECRET.encode("utf-8"),
         f"{order_id}|{payment_id}".encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
@@ -107,13 +108,13 @@ async def test_razorpay_order_signature_verification_and_webhook(client: AsyncCl
     }
     raw_payload = json.dumps(webhook_event).encode("utf-8")
     webhook_sig = hmac.new(
-        settings.RAZORPAY_WEBHOOK_SECRET.encode("utf-8"),
+        WEBHOOK_SECRET.encode("utf-8"),
         raw_payload,
         hashlib.sha256,
     ).hexdigest()
 
     wh_res = await client.post(
-        f"{settings.API_V1_STR}/payments/webhook/razorpay",
+        gw["webhook_url_path"],
         content=raw_payload,
         headers={
             "Content-Type": "application/json",

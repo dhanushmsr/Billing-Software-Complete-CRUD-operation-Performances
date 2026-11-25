@@ -5,6 +5,7 @@ import json
 import pytest
 from httpx import AsyncClient
 from app.core.config import settings
+from tests.gateway_helper import setup_gateway, KEY_SECRET, WEBHOOK_SECRET
 
 
 @pytest.mark.asyncio
@@ -46,6 +47,7 @@ async def test_underpayment_attack_prevention(client: AsyncClient, mock_db):
         },
     )
     headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
+    await setup_gateway(client, reg_res.json()["access_token"])
 
     inv_res = await client.post(
         f"{settings.API_V1_STR}/billing/invoices",
@@ -89,7 +91,7 @@ async def test_underpayment_attack_prevention(client: AsyncClient, mock_db):
     # 3. Attacker signs the ₹1.00 order with valid HMAC signature
     payment_id = "pay_underpaid_999"
     valid_sig = hmac.new(
-        settings.RAZORPAY_KEY_SECRET.encode("utf-8"),
+        KEY_SECRET.encode("utf-8"),
         f"{order_id}|{payment_id}".encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
@@ -114,6 +116,9 @@ async def test_underpayment_attack_prevention(client: AsyncClient, mock_db):
 
 @pytest.mark.asyncio
 async def test_webhook_replay_attack_prevention(client: AsyncClient):
+    reg = await client.post(f"{settings.API_V1_STR}/auth/register-vendor", json={
+        "business_name": "Replay Store", "email": "owner@replay.example.com", "password": "Password123!", "owner_name": "Replay Owner"})
+    gw = await setup_gateway(client, reg.json()["access_token"])
     # 1. Prepare webhook payload
     webhook_event = {
         "id": "evt_replay_test_12345",
@@ -131,7 +136,7 @@ async def test_webhook_replay_attack_prevention(client: AsyncClient):
     }
     raw_payload = json.dumps(webhook_event).encode("utf-8")
     webhook_sig = hmac.new(
-        settings.RAZORPAY_WEBHOOK_SECRET.encode("utf-8"),
+        WEBHOOK_SECRET.encode("utf-8"),
         raw_payload,
         hashlib.sha256,
     ).hexdigest()
@@ -142,11 +147,11 @@ async def test_webhook_replay_attack_prevention(client: AsyncClient):
     }
 
     # 2. First Webhook Delivery -> Success
-    res1 = await client.post(f"{settings.API_V1_STR}/payments/webhook/razorpay", content=raw_payload, headers=headers)
+    res1 = await client.post(gw["webhook_url_path"], content=raw_payload, headers=headers)
     assert res1.status_code == 200
     assert res1.json()["status"] == "ok"
 
     # 3. Second Webhook Delivery (Replay Attack) -> Returns already_processed without re-executing
-    res2 = await client.post(f"{settings.API_V1_STR}/payments/webhook/razorpay", content=raw_payload, headers=headers)
+    res2 = await client.post(gw["webhook_url_path"], content=raw_payload, headers=headers)
     assert res2.status_code == 200
     assert res2.json()["status"] == "already_processed"

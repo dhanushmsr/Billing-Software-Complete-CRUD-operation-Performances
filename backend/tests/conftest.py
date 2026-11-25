@@ -2,11 +2,7 @@ import os
 
 # Tests must never inherit a local .env (which may say ENV=production).
 os.environ["ENV"] = "test"
-# Test-only placeholder gateway secrets (not real credentials); tests sign payloads with them.
 os.environ["RAZORPAY_MOCK_ORDERS"] = "true"
-os.environ["RAZORPAY_KEY_ID"] = "rzp_test_ci_placeholder"
-os.environ["RAZORPAY_KEY_SECRET"] = "ci-key-secret-not-real"
-os.environ["RAZORPAY_WEBHOOK_SECRET"] = "ci-webhook-secret-not-real"
 os.environ["RATE_LIMIT_ENABLED"] = "false"  # dedicated tests turn it on
 os.environ["BREACHED_PASSWORD_CHECK"] = "false"  # no network in tests; mocked where tested
 os.environ["REQUIRE_SUPER_ADMIN_MFA"] = "false"  # MFA behaviour is covered by dedicated tests that enable it
