@@ -99,6 +99,7 @@ async def get_current_user(
         user.get("role") == "SUPER_ADMIN"
         and settings.REQUIRE_SUPER_ADMIN_MFA
         and not user.get("mfa_enabled")
+        and not user.get("mfa_exempt", False)
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

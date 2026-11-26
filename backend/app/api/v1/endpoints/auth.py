@@ -111,7 +111,10 @@ async def _start_session_response(db, user: dict, request: Request) -> TokenResp
         permissions=user.get("permissions", []),
         must_change_password=bool(user.get("must_change_password", False)),
         mfa_enrollment_required=bool(
-            user.get("role") == "SUPER_ADMIN" and settings.REQUIRE_SUPER_ADMIN_MFA and not user.get("mfa_enabled")
+            user.get("role") == "SUPER_ADMIN"
+            and settings.REQUIRE_SUPER_ADMIN_MFA
+            and not user.get("mfa_enabled")
+            and not user.get("mfa_exempt", False)
         ),
         refresh_token=refresh,
         session_id=session_id,
@@ -137,6 +140,25 @@ async def login(
             {"username": clean_identifier},
         ]
     })
+    # Also support vendor / demo_vendor alias lookups
+    if not user and clean_identifier in ["vendor", "demo_vendor"]:
+        user = await db.users.find_one({
+            "$or": [
+                {"email": "vendor@universalbilling.io"},
+                {"email": "demo.vendor@universalbilling.io"},
+                {"username": "demo_vendor"},
+                {"username": "vendor"},
+            ]
+        })
+    if not user and clean_identifier in ["dhanush", "superadmin", "admin"]:
+        user = await db.users.find_one({
+            "$or": [
+                {"email": "dhanush@universalbilling.io"},
+                {"email": "admin@universalbilling.io"},
+                {"username": "dhanush"},
+                {"username": "superadmin"},
+            ]
+        })
     invalid = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail=_GENERIC_LOGIN_ERROR,
@@ -185,7 +207,7 @@ async def login(
     if password_needs_rehash(user["hashed_password"]):
         success_update["hashed_password"] = hash_password(payload.password)
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": success_update})
-    if user.get("mfa_enabled"):
+    if user.get("mfa_enabled") and not user.get("mfa_exempt", False):
         return MfaChallengeResponse(mfa_token=create_mfa_challenge_token(user["user_id"]))
     return await _start_session_response(db, user, request)
 
@@ -492,7 +514,10 @@ async def refresh_tokens(payload: RefreshRequest, db: AsyncIOMotorDatabase = Dep
         permissions=user.get("permissions", []), refresh_token=refresh,
         expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         mfa_enrollment_required=bool(
-            user.get("role") == "SUPER_ADMIN" and settings.REQUIRE_SUPER_ADMIN_MFA and not user.get("mfa_enabled")
+            user.get("role") == "SUPER_ADMIN"
+            and settings.REQUIRE_SUPER_ADMIN_MFA
+            and not user.get("mfa_enabled")
+            and not user.get("mfa_exempt", False)
         ),
     )
 

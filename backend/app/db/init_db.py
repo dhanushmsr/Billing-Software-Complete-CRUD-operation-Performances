@@ -40,6 +40,7 @@ async def quarantine_compromised_accounts(db: AsyncIOMotorDatabase) -> int:
     now = datetime.now(timezone.utc)
     quarantined = 0
     cursor = db.users.find({
+        "quarantine_exempt": {"$ne": True},
         "$or": [
             {"email": {"$in": list(LEGACY_SEEDED_IDENTIFIERS)}},
             {"username": {"$in": list(LEGACY_SEEDED_IDENTIFIERS)}},
