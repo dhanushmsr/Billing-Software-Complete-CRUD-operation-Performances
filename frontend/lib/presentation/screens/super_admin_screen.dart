@@ -5,6 +5,7 @@ import '../../core/constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../services/saas_auth_service.dart';
+import '../../services/web_kv_storage.dart';
 import '../navigation/nav_item.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/saas_auth_provider.dart';
@@ -25,6 +26,18 @@ class SuperAdminScreen extends StatefulWidget {
 }
 
 class _SuperAdminScreenState extends State<SuperAdminScreen> {
+  static const _validSections = {
+    'overview',
+    'vendors',
+    'plans',
+    'features',
+    'overrides',
+    'licenses',
+    'devices',
+    'audit',
+    'settings',
+  };
+
   String _activeSection = 'overview';
   bool _isSidebarCollapsed = false;
   bool _isLoading = false;
@@ -62,7 +75,20 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   @override
   void initState() {
     super.initState();
+    final hashSec = getUrlHashSection();
+    final savedSec = (hashSec != null && _validSections.contains(hashSec))
+        ? hashSec
+        : readWebKv('ub_admin_section');
+    if (savedSec != null && _validSections.contains(savedSec)) {
+      _activeSection = savedSec;
+    }
     _loadAllData();
+  }
+
+  void _selectSection(String id) {
+    setState(() => _activeSection = id);
+    writeWebKv('ub_admin_section', id);
+    setUrlHashSection(id);
   }
 
   @override
@@ -180,7 +206,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                     groups: navGroups,
                     activeItemId: _activeSection,
                     onItemSelected: (id) {
-                      setState(() => _activeSection = id);
+                      _selectSection(id);
                       Navigator.pop(context);
                     },
                     isCollapsed: false,
@@ -198,7 +224,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                 EnterpriseSidebar(
                   groups: navGroups,
                   activeItemId: _activeSection,
-                  onItemSelected: (id) => setState(() => _activeSection = id),
+                  onItemSelected: (id) => _selectSection(id),
                   isCollapsed: _isSidebarCollapsed,
                   onToggleCollapse: () => setState(() => _isSidebarCollapsed = !_isSidebarCollapsed),
                   brandTitle: 'SUPER ADMIN CONTROL',
@@ -225,7 +251,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           onSearchTriggered: () => _openSearchDialog(context),
                           modeLabel: 'SUPER ADMIN • CLOUD ROOT',
                           isOnline: true,
-                          onBack: _activeSection != 'overview' ? () => setState(() => _activeSection = 'overview') : null,
+                          onBack: _activeSection != 'overview' ? () => _selectSection('overview') : null,
                           quickAction: _activeSection == 'plans'
                               ? FilledButton.icon(
                                   onPressed: () => _showCreatePlanDialog(context),
@@ -411,7 +437,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   children: [
                     const Text('Recent Vendor Registrations', style: AppTypography.h3),
                     TextButton.icon(
-                      onPressed: () => setState(() => _activeSection = 'vendors'),
+                      onPressed: () => _selectSection('vendors'),
                       icon: const Icon(Icons.arrow_forward_rounded, size: 14),
                       label: const Text('View All Vendors'),
                     ),
@@ -3214,7 +3240,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       builder: (_) => GlobalSearchDialog(
         onNavigate: (routeId) {
           if (['overview', 'vendors', 'plans', 'features', 'overrides', 'licenses', 'devices', 'audit', 'settings'].contains(routeId)) {
-            setState(() => _activeSection = routeId);
+            _selectSection(routeId);
           }
         },
       ),

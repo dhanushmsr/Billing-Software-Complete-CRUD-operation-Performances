@@ -30,19 +30,87 @@ class _BillingScreenState extends State<BillingScreen> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleGlobalKeyEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _searchFocusNode.requestFocus();
+      if (mounted) _searchFocusNode.requestFocus();
     });
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKeyEvent);
     _searchCtrl.dispose();
     _customerNameCtrl.dispose();
     _customerPhoneCtrl.dispose();
     _discountCtrl.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  bool _handleGlobalKeyEvent(KeyEvent event) {
+    if (!mounted) return false;
+    if (event is! KeyDownEvent) return false;
+    // Do not intercept keys when a dialog/popup is open on top of BillingScreen
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+
+    final key = event.logicalKey;
+    final isCtrl = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
+    final billing = context.read<BillingProvider>();
+
+    if (key == LogicalKeyboardKey.f1 || (isCtrl && key == LogicalKeyboardKey.keyF)) {
+      _searchFocusNode.requestFocus();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.f2) {
+      billing.setPaymentMethod('CASH');
+      _handleCheckout();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.f3) {
+      billing.setPaymentMethod('UPI');
+      _handleCheckout();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.f4) {
+      _showDiscountDialog();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.f8) {
+      _handleHoldCart();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.f9) {
+      _showHeldCartsModal();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.f10) {
+      _handleReprintLastInvoice();
+      return true;
+    }
+    if (isCtrl && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
+      _handleCheckout();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      billing.clearCart();
+      _searchCtrl.clear();
+      _customerNameCtrl.text = 'Walking Customer';
+      _customerPhoneCtrl.clear();
+      _discountCtrl.clear();
+      context.read<CatalogProvider>().loadCatalog(query: '');
+      _searchFocusNode.requestFocus();
+      return true;
+    }
+    // Plain Enter when not focused inside a TextField triggers checkout if cart has items
+    if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) &&
+        !_searchFocusNode.hasFocus &&
+        FocusManager.instance.primaryFocus?.context?.widget is! EditableText &&
+        !billing.isEmpty) {
+      _handleCheckout();
+      return true;
+    }
+    return false;
   }
 
   Future<void> _handleCheckout() async {
@@ -514,6 +582,23 @@ class _BillingScreenState extends State<BillingScreen> {
                                 ),
                                 onChanged: (query) {
                                   catalog.loadCatalog(query: query);
+                                },
+                                onSubmitted: (query) {
+                                  final q = query.trim().toLowerCase();
+                                  if (q.isEmpty) {
+                                    if (!billing.isEmpty) _handleCheckout();
+                                    return;
+                                  }
+                                  if (catalog.products.isNotEmpty) {
+                                    final exact = catalog.products.where(
+                                      (p) => p.barcode.toLowerCase() == q || p.sku.toLowerCase() == q,
+                                    );
+                                    final target = exact.isNotEmpty ? exact.first : catalog.products.first;
+                                    billing.addItem(target);
+                                    _searchCtrl.clear();
+                                    catalog.loadCatalog(query: '');
+                                  }
+                                  _searchFocusNode.requestFocus();
                                 },
                               ),
                             ),

@@ -1,3 +1,4 @@
+import '../../../services/web_kv_storage.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sqflite/sqflite.dart';
 import '../../../core/database/database_helper.dart';
@@ -63,7 +64,9 @@ class SqliteBusinessRepository implements IBusinessRepository {
   @override
   Future<String?> getSystemMetadata(String key) async {
     final db = await _database;
-    if (db == null) return _memoryMetadata[key];
+    if (db == null) {
+      return _memoryMetadata[key] ?? readWebKv('ub_meta_$key');
+    }
     try {
       final results = await db.query(
         'system_metadata',
@@ -82,7 +85,10 @@ class SqliteBusinessRepository implements IBusinessRepository {
   Future<void> setSystemMetadata(String key, String value) async {
     _memoryMetadata[key] = value;
     final db = await _database;
-    if (db == null) return;
+    if (db == null) {
+      writeWebKv('ub_meta_$key', value);
+      return;
+    }
     try {
       await db.insert(
         'system_metadata',

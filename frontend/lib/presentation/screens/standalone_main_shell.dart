@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../services/web_kv_storage.dart';
 import '../navigation/nav_item.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/billing_provider.dart';
@@ -30,19 +31,45 @@ class StandaloneMainShell extends StatefulWidget {
 }
 
 class _StandaloneMainShellState extends State<StandaloneMainShell> {
+  static const _validSections = {
+    'overview',
+    'billing',
+    'sales',
+    'inventory',
+    'excel',
+    'reports',
+    'staff',
+    'customization',
+    'designer',
+    'settings',
+  };
+
   String _activeSection = 'overview';
   bool _isSidebarCollapsed = false;
 
   @override
   void initState() {
     super.initState();
-    // Default cashiers directly to billing desk, owners/managers to overview
+    final hashSec = getUrlHashSection();
+    final savedSec = (hashSec != null && _validSections.contains(hashSec))
+        ? hashSec
+        : readWebKv('ub_vendor_section');
+    if (savedSec != null && _validSections.contains(savedSec)) {
+      _activeSection = savedSec;
+    }
+    // Default cashiers directly to billing desk if no saved section
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final user = context.read<SaasAuthProvider>().currentUser;
-      if (user?.role.toUpperCase() == 'CASHIER') {
-        setState(() => _activeSection = 'billing');
+      if (savedSec == null && user?.role.toUpperCase() == 'CASHIER') {
+        _selectSection('billing');
       }
     });
+  }
+
+  void _selectSection(String id) {
+    setState(() => _activeSection = id);
+    writeWebKv('ub_vendor_section', id);
+    setUrlHashSection(id);
   }
 
   List<NavGroup> _buildNavGroups(bool isSaas, String role, SaasAuthProvider saasAuth) {
@@ -187,7 +214,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
       final fallback = _getFirstAllowedSection(isSaas, role, saasAuth);
       if (fallback != _activeSection) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) setState(() => _activeSection = fallback);
+          if (mounted) _selectSection(fallback);
         });
       }
       return const Center(child: CircularProgressIndicator());
@@ -195,7 +222,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
 
     switch (_activeSection) {
       case 'overview':
-        return VendorOverviewScreen(onNavigate: (sec) => setState(() => _activeSection = sec));
+        return VendorOverviewScreen(onNavigate: (sec) => _selectSection(sec));
       case 'billing':
         return const BillingScreen();
       case 'inventory':
@@ -205,7 +232,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
       case 'sales':
         return const SalesScreen();
       case 'reports':
-        return ReportsScreen(onBack: () => setState(() => _activeSection = 'overview'));
+        return ReportsScreen(onBack: () => _selectSection('overview'));
       case 'staff':
         return const StaffManagementScreen();
       case 'customization':
@@ -274,7 +301,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
                     groups: navGroups,
                     activeItemId: _activeSection,
                     onItemSelected: (id) {
-                      setState(() => _activeSection = id);
+                      _selectSection(id);
                       Navigator.pop(context);
                     },
                     isCollapsed: false,
@@ -292,7 +319,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
                 EnterpriseSidebar(
                   groups: navGroups,
                   activeItemId: _activeSection,
-                  onItemSelected: (id) => setState(() => _activeSection = id),
+                  onItemSelected: (id) => _selectSection(id),
                   isCollapsed: _isSidebarCollapsed,
                   onToggleCollapse: () => setState(() => _isSidebarCollapsed = !_isSidebarCollapsed),
                   brandTitle: business?.name ?? 'UNIVERSAL BILLING',
@@ -323,10 +350,10 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
                           onSearchTriggered: () => _openSearchDialog(context),
                           modeLabel: isSaas ? 'ONLINE SAAS • $role' : 'OFFLINE STANDALONE • LOCAL',
                           isOnline: isSaas,
-                          onBack: canGoBack ? () => setState(() => _activeSection = homeSection) : null,
+                          onBack: canGoBack ? () => _selectSection(homeSection) : null,
                           quickAction: _activeSection != 'billing'
                               ? FilledButton.icon(
-                                  onPressed: () => setState(() => _activeSection = 'billing'),
+                                  onPressed: () => _selectSection('billing'),
                                   icon: const Icon(Icons.point_of_sale_rounded, size: 16),
                                   label: const Text('+ Quick POS Sale'),
                                 )
@@ -350,7 +377,7 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
       context: context,
       builder: (_) => GlobalSearchDialog(
         onNavigate: (routeId) {
-          setState(() => _activeSection = routeId);
+          _selectSection(routeId);
         },
       ),
     );

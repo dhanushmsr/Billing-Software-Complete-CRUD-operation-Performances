@@ -43,7 +43,11 @@ class AppStateProvider extends ChangeNotifier {
 
   Future<void> selectMode(AppMode mode) async {
     _appMode = mode;
-    final modeStr = mode == AppMode.offlineStandalone ? 'offlineStandalone' : 'onlineSaas';
+    final modeStr = switch (mode) {
+      AppMode.offlineStandalone => 'offlineStandalone',
+      AppMode.onlineSaas => 'onlineSaas',
+      AppMode.notConfigured => '',
+    };
     await _businessRepo.setSystemMetadata('app_mode', modeStr);
     notifyListeners();
   }
