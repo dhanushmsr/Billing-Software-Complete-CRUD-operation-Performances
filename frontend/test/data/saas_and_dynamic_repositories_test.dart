@@ -44,6 +44,12 @@ class FakeLocalCatalogRepo implements SqliteCatalogRepository {
   Future<void> saveProduct(Product product) async => products.add(product);
 
   @override
+  Future<Map<String, dynamic>> bulkSaveProducts(List<Product> items, {String duplicateStrategy = 'skip', bool dryRun = false}) async {
+    products.addAll(items);
+    return {'success': true, 'imported_count': items.length, 'updated_count': 0, 'skipped_count': 0, 'errors': []};
+  }
+
+  @override
   Future<void> deleteProduct(String id) async => products.removeWhere((p) => p.id == id);
 
   @override
@@ -85,6 +91,12 @@ class FakeSaasCatalogRepo implements SaasCatalogRepository {
 
   @override
   Future<void> saveProduct(Product product) async => saasProducts.add(product);
+
+  @override
+  Future<Map<String, dynamic>> bulkSaveProducts(List<Product> items, {String duplicateStrategy = 'skip', bool dryRun = false}) async {
+    saasProducts.addAll(items);
+    return {'success': true, 'imported_count': items.length, 'updated_count': 0, 'skipped_count': 0, 'errors': []};
+  }
 
   @override
   Future<void> deleteProduct(String id) async {}

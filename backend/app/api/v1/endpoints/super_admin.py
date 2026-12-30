@@ -1,3 +1,5 @@
+import secrets
+import string
 import uuid
 from app.services.audit import append as _audit_append
 from typing import List, Optional
@@ -6,10 +8,18 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.api.deps import require_super_admin
+from app.core.security import hash_password, validate_password_strength
 from app.services import audit as audit_service
+from app.services import session_service
+from app.services.pwned import is_breached
 from app.db.mongodb import get_database
 from app.schemas.plan import PlanCreate, PlanUpdate, PlanResponse
-from app.schemas.tenant import TenantResponse
+from app.schemas.tenant import (
+    TenantResponse,
+    SuperAdminVendorUpdate,
+    SuperAdminPasswordResetRequest,
+    SuperAdminVendorUserUpdate,
+)
 from app.schemas.license import LicenseGenerateRequest, LicenseResponse
 from app.schemas.feature import (
     FeatureItem,
@@ -82,6 +92,241 @@ async def update_vendor_status(
     if result.matched_count == 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor tenant not found")
     return {"message": f"Tenant {tenant_id} status updated to {new_status}"}
+
+
+def _generate_temp_password(length: int = 14) -> str:
+    alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
+    while True:
+        pw = "".join(secrets.choice(alphabet) for _ in range(length))
+        if (
+            any(c.islower() for c in pw)
+            and any(c.isupper() for c in pw)
+            and any(c.isdigit() for c in pw)
+            and any(c in "!@#$%^&*" for c in pw)
+        ):
+            return pw
+
+
+@router.put("/vendors/{tenant_id}", response_model=TenantResponse)
+async def update_vendor_profile(
+    tenant_id: str,
+    payload: SuperAdminVendorUpdate,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Updates an individual vendor's business profile, subscription plan, or status."""
+    update_data = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if not update_data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields provided for update")
+
+    if "plan_id" in update_data:
+        plan_key = update_data["plan_id"].lower()
+        plan = await db.plans.find_one({"plan_id": plan_key})
+        if not plan:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Plan '{plan_key}' not found")
+        update_data["plan_id"] = plan_key
+
+    if "email" in update_data:
+        update_data["email"] = update_data["email"].lower()
+
+    now = datetime.now(timezone.utc)
+    update_data["updated_at"] = now
+
+    doc = await db.tenants.find_one_and_update(
+        {"tenant_id": tenant_id},
+        {"$set": update_data},
+        return_document=True,
+    )
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor tenant not found")
+
+    await _audit_append(db, "audit_logs", {
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "VENDOR_PROFILE_UPDATED",
+        "resource": "tenants",
+        "details": f"Super Admin updated profile fields {sorted(update_data.keys())} for tenant {tenant_id}",
+        "created_at": now,
+    })
+
+    return TenantResponse(
+        tenant_id=doc["tenant_id"],
+        business_name=doc["business_name"],
+        legal_name=doc.get("legal_name", ""),
+        logo_url=doc.get("logo_url", ""),
+        email=doc["email"],
+        phone=doc.get("phone", ""),
+        website=doc.get("website", ""),
+        address=doc.get("address", ""),
+        tax_id=doc.get("tax_id", ""),
+        industry_type=doc.get("industry_type", "general"),
+        currency_code=doc.get("currency_code", "INR"),
+        currency_symbol=doc.get("currency_symbol", "₹"),
+        date_format=doc.get("date_format", "DD/MM/YYYY"),
+        timezone=doc.get("timezone", "Asia/Kolkata"),
+        language=doc.get("language", "en"),
+        status=doc.get("status", "ACTIVE"),
+        branches=doc.get("branches", []),
+        plan_id=doc.get("plan_id", "basic"),
+        created_at=doc["created_at"],
+    )
+
+
+@router.get("/vendors/{tenant_id}/users")
+async def list_vendor_users(
+    tenant_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    _: dict = Depends(require_super_admin),
+):
+    """Super Admin: Lists all user accounts (owner, managers, cashiers, staff) for a vendor tenant."""
+    tenant = await db.tenants.find_one({"tenant_id": tenant_id}, {"_id": 1})
+    if not tenant:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor tenant not found")
+
+    cursor = db.users.find({"tenant_id": tenant_id}).sort("created_at", 1)
+    users = []
+    async for u in cursor:
+        users.append({
+            "user_id": u["user_id"],
+            "tenant_id": u.get("tenant_id"),
+            "email": u["email"],
+            "full_name": u.get("full_name", ""),
+            "role": u.get("role", "CASHIER"),
+            "is_active": u.get("is_active", True),
+            "must_change_password": bool(u.get("must_change_password", False)),
+            "created_at": u["created_at"],
+        })
+    return users
+
+
+@router.put("/vendors/{tenant_id}/users/{user_id}")
+async def update_vendor_user_profile(
+    tenant_id: str,
+    user_id: str,
+    payload: SuperAdminVendorUserUpdate,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Updates an individual vendor user's name, email, or active status."""
+    update_data = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if not update_data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields provided for update")
+
+    if "email" in update_data:
+        new_email = update_data["email"].lower()
+        conflict = await db.users.find_one({"email": new_email, "user_id": {"$ne": user_id}})
+        if conflict:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already belongs to another user")
+        update_data["email"] = new_email
+
+    now = datetime.now(timezone.utc)
+    update_data["updated_at"] = now
+
+    doc = await db.users.find_one_and_update(
+        {"user_id": user_id, "tenant_id": tenant_id},
+        {"$set": update_data},
+        return_document=True,
+    )
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor user not found")
+
+    if update_data.get("is_active") is False:
+        await session_service.revoke_user_sessions(db, user_id, "DEACTIVATED_BY_SUPER_ADMIN")
+
+    await _audit_append(db, "audit_logs", {
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "VENDOR_USER_UPDATED",
+        "resource": "users",
+        "details": f"Super Admin updated user {user_id} fields {sorted(update_data.keys())}",
+        "created_at": now,
+    })
+
+    return {
+        "user_id": doc["user_id"],
+        "tenant_id": doc.get("tenant_id"),
+        "email": doc["email"],
+        "full_name": doc.get("full_name", ""),
+        "role": doc.get("role", "CASHIER"),
+        "is_active": doc.get("is_active", True),
+        "must_change_password": bool(doc.get("must_change_password", False)),
+    }
+
+
+@router.post("/vendors/{tenant_id}/reset-password")
+async def reset_vendor_user_password(
+    tenant_id: str,
+    payload: SuperAdminPasswordResetRequest,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """
+    Super Admin: Resets a vendor user's password directly from the application.
+    If user_id is omitted, targets the vendor's primary owner/admin account.
+    If new_password is omitted, generates a strong temporary password and returns it once.
+    """
+    tenant = await db.tenants.find_one({"tenant_id": tenant_id}, {"_id": 1})
+    if not tenant:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor tenant not found")
+
+    if payload.user_id:
+        target = await db.users.find_one({"user_id": payload.user_id, "tenant_id": tenant_id})
+    else:
+        target = await db.users.find_one({"tenant_id": tenant_id, "role": {"$in": ["VENDOR_OWNER", "VENDOR_ADMIN", "OWNER"]}})
+        if not target:
+            target = await db.users.find_one({"tenant_id": tenant_id})
+
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No user account found for this vendor")
+
+    generated_temp: Optional[str] = None
+    if payload.new_password:
+        pw_problems = validate_password_strength(payload.new_password)
+        if pw_problems:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password " + "; ".join(pw_problems))
+        if await is_breached(payload.new_password):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This password has appeared in a known data breach.")
+        plain_password = payload.new_password
+    else:
+        generated_temp = _generate_temp_password()
+        plain_password = generated_temp
+
+    now = datetime.now(timezone.utc)
+    await db.users.update_one(
+        {"user_id": target["user_id"], "tenant_id": tenant_id},
+        {
+            "$set": {
+                "hashed_password": hash_password(plain_password),
+                "must_change_password": payload.require_change_on_login,
+                "failed_login_attempts": 0,
+                "locked_until": None,
+                "updated_at": now,
+            }
+        },
+    )
+    await session_service.revoke_user_sessions(db, target["user_id"], "ADMIN_PASSWORD_RESET")
+
+    await _audit_append(db, "audit_logs", {
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "VENDOR_PASSWORD_RESET_BY_SUPER_ADMIN",
+        "resource": "users",
+        "details": f"Super Admin reset password for {target['email']} ({target['user_id']}) in tenant {tenant_id}",
+        "created_at": now,
+    })
+
+    resp = {
+        "message": f"Password reset successfully for {target['email']}",
+        "user_id": target["user_id"],
+        "email": target["email"],
+        "must_change_password": payload.require_change_on_login,
+    }
+    if generated_temp is not None:
+        resp["temporary_password"] = generated_temp
+    return resp
 
 
 @router.get("/plans", response_model=List[PlanResponse])

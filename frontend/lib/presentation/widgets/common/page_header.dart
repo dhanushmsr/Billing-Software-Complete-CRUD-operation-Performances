@@ -56,23 +56,31 @@ class PageHeader extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                   ],
-                  if (breadcrumbs != null) ...[
-                    for (int i = 0; i < breadcrumbs!.length; i++) ...[
-                      Text(
-                        breadcrumbs![i],
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: i == breadcrumbs!.length - 1 ? FontWeight.w600 : FontWeight.w400,
-                          color: i == breadcrumbs!.length - 1 ? AppColors.slate800 : AppColors.slate400,
+                  if (breadcrumbs != null)
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (int i = 0; i < breadcrumbs!.length; i++) ...[
+                              Text(
+                                breadcrumbs![i],
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: i == breadcrumbs!.length - 1 ? FontWeight.w600 : FontWeight.w400,
+                                  color: i == breadcrumbs!.length - 1 ? AppColors.slate800 : AppColors.slate400,
+                                ),
+                              ),
+                              if (i < breadcrumbs!.length - 1)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 6),
+                                  child: Icon(Icons.chevron_right_rounded, size: 14, color: AppColors.slate400),
+                                ),
+                            ],
+                          ],
                         ),
                       ),
-                      if (i < breadcrumbs!.length - 1)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6),
-                          child: Icon(Icons.chevron_right_rounded, size: 14, color: AppColors.slate400),
-                        ),
-                    ],
-                  ],
+                    ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -132,10 +140,13 @@ class PageHeader extends StatelessWidget {
                   ),
                   if (actions != null && actions!.isNotEmpty) ...[
                     const SizedBox(width: 16),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: actions!,
+                    Flexible(
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: actions!,
+                      ),
                     ),
                   ],
                 ],

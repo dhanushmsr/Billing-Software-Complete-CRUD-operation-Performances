@@ -43,6 +43,7 @@ class SaasCatalogRepository implements ICatalogRepository {
       stockQuantity: (doc['stock_quantity'] as num?)?.toInt() ?? 0,
       minStockAlert: (doc['min_stock_alert'] as num?)?.toInt() ?? 10,
       isActive: doc['is_active'] != false && doc['is_active'] != 0,
+      imageUrl: doc['image_url'] as String? ?? '',
       industryAttributesJson: indAttrStr,
       createdAt: doc['created_at'] != null ? DateTime.tryParse(doc['created_at'].toString()) : null,
       updatedAt: doc['updated_at'] != null ? DateTime.tryParse(doc['updated_at'].toString()) : null,
@@ -114,8 +115,7 @@ class SaasCatalogRepository implements ICatalogRepository {
     return products.isNotEmpty ? products.first : null;
   }
 
-  @override
-  Future<void> saveProduct(Product product) async {
+  Map<String, dynamic> _productToPayload(Product product) {
     Map<String, dynamic> attrMap = {};
     try {
       if (product.industryAttributesJson.isNotEmpty) {
@@ -123,7 +123,7 @@ class SaasCatalogRepository implements ICatalogRepository {
       }
     } catch (_) {}
 
-    final body = {
+    return {
       'category_id': product.categoryId,
       'sku': product.sku.isNotEmpty ? product.sku : 'SKU-${DateTime.now().millisecondsSinceEpoch}',
       'barcode': product.barcode,
@@ -136,19 +136,41 @@ class SaasCatalogRepository implements ICatalogRepository {
       'tax_inclusive': product.taxInclusive,
       'stock_quantity': product.stockQuantity,
       'min_stock_alert': product.minStockAlert,
+      'image_url': product.imageUrl,
       'industry_attributes': attrMap,
     };
+  }
+
+  @override
+  Future<void> saveProduct(Product product) async {
+    final body = _productToPayload(product);
 
     if (product.id.isNotEmpty && !product.id.startsWith('temp-')) {
-      try {
-        await _apiClient.put('/catalog/products/${product.id}', body: body);
-        return;
-      } catch (_) {
-        // Fall back to create if update returned 404
-      }
+      final updateBody = Map<String, dynamic>.from(body)
+        ..remove('sku')
+        ..remove('stock_quantity');
+      await _apiClient.put('/catalog/products/${product.id}', body: updateBody);
+      return;
     }
 
     await _apiClient.post('/catalog/products', body: body);
+  }
+
+  @override
+  Future<Map<String, dynamic>> bulkSaveProducts(
+    List<Product> products, {
+    String duplicateStrategy = 'skip',
+    bool dryRun = false,
+  }) async {
+    final res = await _apiClient.post('/catalog/products/bulk', body: {
+      'products': products.map(_productToPayload).toList(),
+      'duplicate_strategy': duplicateStrategy,
+      'dry_run': dryRun,
+    });
+    if (res is Map<String, dynamic>) {
+      return res;
+    }
+    return {'success': true, 'imported_count': products.length, 'updated_count': 0, 'skipped_count': 0, 'errors': []};
   }
 
   @override

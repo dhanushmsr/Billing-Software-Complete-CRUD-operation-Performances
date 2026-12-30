@@ -342,14 +342,15 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         LayoutBuilder(
           builder: (context, constraints) {
             final count = constraints.maxWidth > 1100 ? 4 : (constraints.maxWidth > 700 ? 2 : 1);
-            final ratio = constraints.maxWidth > 700 ? 1.8 : 2.2;
-            return GridView.count(
-              crossAxisCount: count,
+            return GridView(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: count,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                mainAxisExtent: 156,
+              ),
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-              childAspectRatio: ratio,
               children: [
                 DashboardStatCard(
                   title: 'Total Active Vendors',
@@ -624,11 +625,22 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                           DataCell(StatusBadge(status: v['status'] ?? 'ACTIVE')),
                           DataCell(
                             Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
                                   icon: const Icon(Icons.info_outline_rounded, size: 18, color: AppColors.primary),
                                   tooltip: 'Inspect Details',
                                   onPressed: () => _showVendorDetailsModal(context, v),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.slate700),
+                                  tooltip: 'Edit Vendor Profile & Users',
+                                  onPressed: () => _showEditVendorDialog(context, v),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.lock_reset_rounded, size: 18, color: AppColors.warning),
+                                  tooltip: 'Reset Vendor Password',
+                                  onPressed: () => _showResetVendorPasswordDialog(context, v),
                                 ),
                                 IconButton(
                                   icon: const Icon(Icons.tune_rounded, size: 18, color: AppColors.purple),
@@ -698,8 +710,581 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           ),
         ),
         actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _showResetVendorPasswordDialog(context, v);
+            },
+            child: const Text('Reset Password'),
+          ),
+          OutlinedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _showEditVendorDialog(context, v);
+            },
+            child: const Text('Edit Profile'),
+          ),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
         ],
+      ),
+    );
+  }
+
+  void _showEditVendorDialog(BuildContext context, Map<String, dynamic> v) {
+    final tenantId = (v['tenant_id'] ?? '').toString();
+    final bizCtrl = TextEditingController(text: (v['business_name'] ?? '').toString());
+    final legalCtrl = TextEditingController(text: (v['legal_name'] ?? '').toString());
+    final emailCtrl = TextEditingController(text: (v['email'] ?? '').toString());
+    final phoneCtrl = TextEditingController(text: (v['phone'] ?? '').toString());
+    final addrCtrl = TextEditingController(text: (v['address'] ?? '').toString());
+    final taxCtrl = TextEditingController(text: (v['tax_id'] ?? '').toString());
+    String selectedPlan = (v['plan_id'] ?? 'basic').toString();
+    String selectedStatus = (v['status'] ?? 'ACTIVE').toString().toUpperCase();
+    String selectedIndustry = (v['industry_type'] ?? 'general').toString();
+
+    final planIds = _plans.map((p) => (p['plan_id'] ?? '').toString()).where((id) => id.isNotEmpty).toList();
+    if (!planIds.contains(selectedPlan)) {
+      planIds.insert(0, selectedPlan);
+    }
+
+    bool saving = false;
+    bool loadingUsers = true;
+    List<Map<String, dynamic>> vendorUsers = [];
+    bool initialized = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          if (!initialized) {
+            initialized = true;
+            context.read<SaasAuthService>().listVendorUsers(tenantId).then((users) {
+              if (ctx.mounted) {
+                setModalState(() {
+                  vendorUsers = users;
+                  loadingUsers = false;
+                });
+              }
+            }).catchError((_) {
+              if (ctx.mounted) {
+                setModalState(() => loadingUsers = false);
+              }
+            });
+          }
+
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                const Icon(Icons.edit_note_rounded, color: AppColors.primary, size: 24),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Edit Vendor: ${v['business_name'] ?? tenantId}',
+                    style: AppTypography.h2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 580,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Business Profile & Subscription', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.slate800)),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: bizCtrl,
+                            decoration: const InputDecoration(labelText: 'Business Name *', isDense: true),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: legalCtrl,
+                            decoration: const InputDecoration(labelText: 'Legal Name', isDense: true),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: emailCtrl,
+                            decoration: const InputDecoration(labelText: 'Contact Email *', isDense: true),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: phoneCtrl,
+                            decoration: const InputDecoration(labelText: 'Phone', isDense: true),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: addrCtrl,
+                      decoration: const InputDecoration(labelText: 'Business Address', isDense: true),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: taxCtrl,
+                            decoration: const InputDecoration(labelText: 'Tax ID / GSTIN', isDense: true),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: ['general', 'retail', 'grocery', 'pharmacy', 'electronics', 'fashion', 'restaurant', 'wholesale']
+                                    .contains(selectedIndustry)
+                                ? selectedIndustry
+                                : 'general',
+                            decoration: const InputDecoration(labelText: 'Industry Type', isDense: true),
+                            items: const [
+                              DropdownMenuItem(value: 'general', child: Text('General')),
+                              DropdownMenuItem(value: 'retail', child: Text('Retail')),
+                              DropdownMenuItem(value: 'grocery', child: Text('Grocery / Supermarket')),
+                              DropdownMenuItem(value: 'pharmacy', child: Text('Pharmacy')),
+                              DropdownMenuItem(value: 'electronics', child: Text('Electronics')),
+                              DropdownMenuItem(value: 'fashion', child: Text('Fashion & Apparel')),
+                              DropdownMenuItem(value: 'restaurant', child: Text('Restaurant / Cafe')),
+                              DropdownMenuItem(value: 'wholesale', child: Text('Wholesale')),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) setModalState(() => selectedIndustry = val);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: selectedPlan,
+                            decoration: const InputDecoration(labelText: 'Subscription Plan', isDense: true),
+                            items: planIds
+                                .map((id) => DropdownMenuItem(value: id, child: Text(id.toUpperCase())))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) setModalState(() => selectedPlan = val);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: ['ACTIVE', 'TRIAL', 'INACTIVE', 'SUSPENDED'].contains(selectedStatus) ? selectedStatus : 'ACTIVE',
+                            decoration: const InputDecoration(labelText: 'Account Status', isDense: true),
+                            items: const [
+                              DropdownMenuItem(value: 'ACTIVE', child: Text('ACTIVE')),
+                              DropdownMenuItem(value: 'TRIAL', child: Text('TRIAL')),
+                              DropdownMenuItem(value: 'INACTIVE', child: Text('INACTIVE')),
+                              DropdownMenuItem(value: 'SUSPENDED', child: Text('SUSPENDED')),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) setModalState(() => selectedStatus = val);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Vendor Users & Password Reset', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.slate800)),
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _showResetVendorPasswordDialog(context, v);
+                          },
+                          icon: const Icon(Icons.lock_reset_rounded, size: 16),
+                          label: const Text('Reset Owner Password'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (loadingUsers)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                      )
+                    else if (vendorUsers.isEmpty)
+                      const Text('No user accounts found for this vendor.', style: TextStyle(fontSize: 12, color: AppColors.slate500))
+                    else
+                      ...vendorUsers.map((u) => Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: AppColors.slate50,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.slate200),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${u['full_name'] ?? ''} (${u['role'] ?? ''})',
+                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        u['email'] ?? '',
+                                        style: const TextStyle(fontSize: 11, color: AppColors.slate500),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.edit_outlined, size: 16),
+                                  tooltip: 'Edit User',
+                                  onPressed: () => _showEditVendorUserDialog(
+                                    context,
+                                    tenantId,
+                                    u,
+                                    onSaved: (updated) {
+                                      setModalState(() {
+                                        final idx = vendorUsers.indexWhere((x) => x['user_id'] == updated['user_id']);
+                                        if (idx >= 0) vendorUsers[idx] = updated;
+                                      });
+                                    },
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.lock_reset_rounded, size: 17, color: AppColors.warning),
+                                  tooltip: 'Reset Password for ${u['email']}',
+                                  onPressed: () => _showResetVendorPasswordDialog(
+                                    context,
+                                    v,
+                                    targetUser: u,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (bizCtrl.text.trim().isEmpty || emailCtrl.text.trim().isEmpty) return;
+                        setModalState(() => saving = true);
+                        try {
+                          await context.read<SaasAuthService>().updateVendorProfile(tenantId, {
+                            'business_name': bizCtrl.text.trim(),
+                            'legal_name': legalCtrl.text.trim(),
+                            'email': emailCtrl.text.trim(),
+                            'phone': phoneCtrl.text.trim(),
+                            'address': addrCtrl.text.trim(),
+                            'tax_id': taxCtrl.text.trim(),
+                            'industry_type': selectedIndustry,
+                            'plan_id': selectedPlan,
+                            'status': selectedStatus,
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _loadAllData();
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              const SnackBar(content: Text('Vendor profile updated successfully'), backgroundColor: AppColors.slate900),
+                            );
+                          }
+                        } catch (e) {
+                          setModalState(() => saving = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              SnackBar(content: Text('Update failed: $e'), backgroundColor: AppColors.danger),
+                            );
+                          }
+                        }
+                      },
+                child: Text(saving ? 'Saving...' : 'Save Changes'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showEditVendorUserDialog(
+    BuildContext context,
+    String tenantId,
+    Map<String, dynamic> user, {
+    required ValueChanged<Map<String, dynamic>> onSaved,
+  }) {
+    final nameCtrl = TextEditingController(text: (user['full_name'] ?? '').toString());
+    final emailCtrl = TextEditingController(text: (user['email'] ?? '').toString());
+    bool isActive = user['is_active'] != false;
+    bool saving = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('Edit User (${user['role'] ?? 'USER'})', style: AppTypography.h2),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Full Name *', isDense: true),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: emailCtrl,
+                  decoration: const InputDecoration(labelText: 'Email Address *', isDense: true),
+                ),
+                const SizedBox(height: 10),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Account Active', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  value: isActive,
+                  onChanged: (val) => setModalState(() => isActive = val),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setModalState(() => saving = true);
+                      try {
+                        final updated = await context.read<SaasAuthService>().updateVendorUserProfile(
+                          tenantId,
+                          user['user_id'].toString(),
+                          {
+                            'full_name': nameCtrl.text.trim(),
+                            'email': emailCtrl.text.trim(),
+                            'is_active': isActive,
+                          },
+                        );
+                        onSaved(updated);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      } catch (e) {
+                        setModalState(() => saving = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.danger),
+                          );
+                        }
+                      }
+                    },
+              child: Text(saving ? 'Saving...' : 'Save User'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showResetVendorPasswordDialog(
+    BuildContext context,
+    Map<String, dynamic> vendor, {
+    Map<String, dynamic>? targetUser,
+  }) {
+    final tenantId = (vendor['tenant_id'] ?? '').toString();
+    final newPwCtrl = TextEditingController();
+    bool autoGenerate = true;
+    bool requireChange = true;
+    bool obscure = true;
+    bool submitting = false;
+    String? generatedTemp;
+    String? resetEmail;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.lock_reset_rounded, color: AppColors.warning, size: 24),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  targetUser != null
+                      ? 'Reset Password: ${targetUser['email']}'
+                      : 'Reset Password: ${vendor['business_name']}',
+                  style: AppTypography.h2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (generatedTemp != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.successLight,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.successBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Password reset for ${resetEmail ?? "vendor user"}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.slate900),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text('Temporary Password (copy and share securely):', style: TextStyle(fontSize: 11, color: AppColors.slate600)),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SelectableText(
+                                generatedTemp!,
+                                style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w900, fontSize: 15),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.copy_rounded, size: 18),
+                              tooltip: 'Copy Password',
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: generatedTemp!));
+                                ScaffoldMessenger.of(this.context).showSnackBar(
+                                  const SnackBar(content: Text('Temporary password copied to clipboard')),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    targetUser != null
+                        ? 'Resetting credentials for ${targetUser['full_name']} (${targetUser['role']}). Active sessions will be revoked.'
+                        : 'Resets the primary Vendor Owner / Admin account password for ${vendor['business_name']}. Active sessions will be revoked.',
+                    style: const TextStyle(fontSize: 12, color: AppColors.slate600),
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Auto-generate strong temporary password', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    value: autoGenerate,
+                    onChanged: (val) => setModalState(() => autoGenerate = val),
+                  ),
+                  if (!autoGenerate) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: newPwCtrl,
+                      obscureText: obscure,
+                      decoration: InputDecoration(
+                        labelText: 'New Password (min 8 chars, mixed case, digit, symbol)',
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
+                          onPressed: () => setModalState(() => obscure = !obscure),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Require password change on next login', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    value: requireChange,
+                    onChanged: (val) => setModalState(() => requireChange = val),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(ctx),
+              child: Text(generatedTemp != null ? 'Done' : 'Cancel'),
+            ),
+            if (generatedTemp == null)
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.warning, foregroundColor: Colors.white),
+                onPressed: submitting
+                    ? null
+                    : () async {
+                        if (!autoGenerate && newPwCtrl.text.trim().length < 8) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(content: Text('Password must be at least 8 characters'), backgroundColor: AppColors.danger),
+                          );
+                          return;
+                        }
+                        setModalState(() => submitting = true);
+                        try {
+                          final res = await context.read<SaasAuthService>().resetVendorPassword(
+                            tenantId,
+                            userId: targetUser?['user_id']?.toString(),
+                            newPassword: autoGenerate ? null : newPwCtrl.text.trim(),
+                            requireChangeOnLogin: requireChange,
+                          );
+                          if (res['temporary_password'] != null) {
+                            setModalState(() {
+                              generatedTemp = res['temporary_password'].toString();
+                              resetEmail = res['email']?.toString();
+                              submitting = false;
+                            });
+                          } else {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                SnackBar(
+                                  content: Text(res['message']?.toString() ?? 'Password reset successfully'),
+                                  backgroundColor: AppColors.slate900,
+                                ),
+                              );
+                            }
+                          }
+                        } catch (e) {
+                          setModalState(() => submitting = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              SnackBar(content: Text('Reset failed: $e'), backgroundColor: AppColors.danger),
+                            );
+                          }
+                        }
+                      },
+                child: Text(submitting ? 'Resetting...' : 'Reset Password'),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -799,14 +1384,13 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           LayoutBuilder(
             builder: (context, constraints) {
               final cols = constraints.maxWidth > 900 ? 3 : (constraints.maxWidth > 600 ? 2 : 1);
-              return GridView.count(
-                crossAxisCount: cols,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 0.95,
-                children: _plans.map((p) => _buildPlanCard(p)).toList(),
+              final cardWidth = (constraints.maxWidth - (cols - 1) * 16) / cols;
+              return Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: _plans
+                    .map((p) => SizedBox(width: cardWidth, child: _buildPlanCard(p)))
+                    .toList(),
               );
             },
           ),

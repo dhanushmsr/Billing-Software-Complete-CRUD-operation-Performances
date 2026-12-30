@@ -11,6 +11,11 @@ abstract class ICatalogRepository {
   Future<Product?> getProductById(String id);
   Future<Product?> getProductByBarcode(String barcode);
   Future<void> saveProduct(Product product);
+  Future<Map<String, dynamic>> bulkSaveProducts(
+    List<Product> products, {
+    String duplicateStrategy = 'skip',
+    bool dryRun = false,
+  });
   Future<void> deleteProduct(String id);
 
   Future<void> recordStockMovement({

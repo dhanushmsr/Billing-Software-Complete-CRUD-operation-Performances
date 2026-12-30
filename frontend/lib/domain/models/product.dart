@@ -13,6 +13,7 @@ class Product {
   final int stockQuantity;
   final int minStockAlert;
   final bool isActive;
+  final String imageUrl;
   final String industryAttributesJson;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -32,6 +33,7 @@ class Product {
     this.stockQuantity = 0,
     this.minStockAlert = 10,
     this.isActive = true,
+    this.imageUrl = '',
     this.industryAttributesJson = '{}',
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -54,6 +56,7 @@ class Product {
     int? stockQuantity,
     int? minStockAlert,
     bool? isActive,
+    String? imageUrl,
     String? industryAttributesJson,
   }) {
     return Product(
@@ -71,6 +74,7 @@ class Product {
       stockQuantity: stockQuantity ?? this.stockQuantity,
       minStockAlert: minStockAlert ?? this.minStockAlert,
       isActive: isActive ?? this.isActive,
+      imageUrl: imageUrl ?? this.imageUrl,
       industryAttributesJson: industryAttributesJson ?? this.industryAttributesJson,
       createdAt: createdAt,
       updatedAt: DateTime.now(),
@@ -93,6 +97,7 @@ class Product {
       'stock_quantity': stockQuantity,
       'min_stock_alert': minStockAlert,
       'is_active': isActive ? 1 : 0,
+      'image_url': imageUrl,
       'industry_attributes_json': industryAttributesJson,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
@@ -115,6 +120,7 @@ class Product {
       stockQuantity: (map['stock_quantity'] as num?)?.toInt() ?? 0,
       minStockAlert: (map['min_stock_alert'] as num?)?.toInt() ?? 10,
       isActive: (map['is_active'] as num?)?.toInt() == 1,
+      imageUrl: map['image_url'] as String? ?? '',
       industryAttributesJson: map['industry_attributes_json'] as String? ?? '{}',
       createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ?? DateTime.now(),
       updatedAt: DateTime.tryParse(map['updated_at'] as String? ?? '') ?? DateTime.now(),

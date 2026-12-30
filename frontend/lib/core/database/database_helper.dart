@@ -33,7 +33,7 @@ class DatabaseHelper {
     initializeFfi();
     final db = await openDatabase(
       inMemoryDatabasePath,
-      version: 1,
+      version: 2,
       onCreate: _createDB,
       onConfigure: _onConfigure,
     );
@@ -54,7 +54,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
       onConfigure: _onConfigure,
@@ -68,9 +68,10 @@ class DatabaseHelper {
   }
 
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // Migration hooks for future schema increments
     if (oldVersion < 2) {
-      // Future version migrations
+      try {
+        await db.execute("ALTER TABLE products ADD COLUMN image_url TEXT DEFAULT ''");
+      } catch (_) {}
     }
   }
 
@@ -119,6 +120,7 @@ class DatabaseHelper {
         stock_quantity INTEGER NOT NULL DEFAULT 0,
         min_stock_alert INTEGER NOT NULL DEFAULT 10,
         is_active INTEGER NOT NULL DEFAULT 1,
+        image_url TEXT DEFAULT '',
         industry_attributes_json TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,

@@ -171,6 +171,7 @@ async def import_products_from_excel(
                     "unit_price_cents": row["unit_price_cents"], "purchase_price_cents": row["purchase_price_cents"],
                     "tax_rate_basis_points": row["tax_rate_basis_points"], "tax_inclusive": row["tax_inclusive"],
                     "stock_quantity": row["stock_quantity"], "min_stock_alert": row["min_stock_alert"], "is_active": True,
+                    "image_url": row.get("image_url", ""),
                     "industry_attributes": {"imported_from": "excel", "import_id": import_id, "category": row["category_name"]},
                     "created_at": now, "updated_at": now,
                 })
@@ -182,6 +183,8 @@ async def import_products_from_excel(
                           "unit_price_cents": row["unit_price_cents"], "purchase_price_cents": row["purchase_price_cents"],
                           "tax_rate_basis_points": row["tax_rate_basis_points"], "tax_inclusive": row["tax_inclusive"],
                           "min_stock_alert": row["min_stock_alert"], "updated_at": now}
+                if row.get("image_url"):
+                    fields["image_url"] = row["image_url"]
                 for _attempt in range(4):
                     fresh = await db.products.find_one({"product_id": ex["product_id"], "tenant_id": tenant_id})
                     if fresh is None:

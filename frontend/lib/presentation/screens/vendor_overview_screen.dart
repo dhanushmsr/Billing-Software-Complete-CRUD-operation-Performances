@@ -93,13 +93,15 @@ class _VendorOverviewScreenState extends State<VendorOverviewScreen> {
           LayoutBuilder(
             builder: (context, constraints) {
               final cols = constraints.maxWidth > 1100 ? 4 : (constraints.maxWidth > 700 ? 2 : 1);
-              return GridView.count(
-                crossAxisCount: cols,
+              return GridView(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  mainAxisExtent: 156,
+                ),
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 1.8,
                 children: [
                   DashboardStatCard(
                     title: 'Gross Revenue',

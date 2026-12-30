@@ -127,8 +127,8 @@ async def require_vendor_owner(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Restricts endpoint to Vendor Owner or Super Admin."""
-    role = current_user.get("role")
-    if role not in ["VENDOR_OWNER", "SUPER_ADMIN"]:
+    role = (current_user.get("role") or "").upper()
+    if role not in ["VENDOR_OWNER", "VENDOR_ADMIN", "OWNER", "SUPER_ADMIN"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access forbidden: Vendor Owner authority required",
@@ -141,8 +141,8 @@ def require_permission(permission: str) -> Callable:
     async def permission_checker(
         current_user: Dict[str, Any] = Depends(get_current_user),
     ) -> Dict[str, Any]:
-        role = current_user.get("role")
-        if role in ["SUPER_ADMIN", "VENDOR_OWNER"]:
+        role = (current_user.get("role") or "").upper()
+        if role in ["SUPER_ADMIN", "VENDOR_OWNER", "VENDOR_ADMIN", "OWNER"]:
             return current_user
 
         # 1. Check individual user permission overrides (Highest precedence for individual employee)

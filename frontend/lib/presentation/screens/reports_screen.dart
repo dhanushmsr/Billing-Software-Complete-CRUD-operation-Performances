@@ -119,13 +119,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final cols = constraints.maxWidth > 900 ? 3 : 1;
-                return GridView.count(
-                  crossAxisCount: cols,
+                return GridView(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    mainAxisExtent: 156,
+                  ),
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: 2.0,
                   children: [
                     DashboardStatCard(
                       title: 'Total Gross Invoiced',

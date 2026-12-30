@@ -433,7 +433,14 @@ class _SalesScreenState extends State<SalesScreen> {
                                   children: [
                                     Text(inv.invoiceNumber, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
                                     const SizedBox(width: 8),
-                                    Text('• ${inv.customerName}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                    Expanded(
+                                      child: Text(
+                                        '• ${inv.customerName}',
+                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
                                   ],
                                 ),
                                 subtitle: Text(

@@ -64,6 +64,18 @@ class DynamicCatalogRepository implements ICatalogRepository {
   Future<void> saveProduct(Product product) => _activeRepo.saveProduct(product);
 
   @override
+  Future<Map<String, dynamic>> bulkSaveProducts(
+    List<Product> products, {
+    String duplicateStrategy = 'skip',
+    bool dryRun = false,
+  }) =>
+      _activeRepo.bulkSaveProducts(
+        products,
+        duplicateStrategy: duplicateStrategy,
+        dryRun: dryRun,
+      );
+
+  @override
   Future<void> deleteProduct(String id) => _activeRepo.deleteProduct(id);
 
   @override

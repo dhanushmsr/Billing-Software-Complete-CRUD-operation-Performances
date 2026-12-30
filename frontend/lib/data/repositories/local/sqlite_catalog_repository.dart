@@ -183,6 +183,84 @@ class SqliteCatalogRepository implements ICatalogRepository {
   }
 
   @override
+  Future<Map<String, dynamic>> bulkSaveProducts(
+    List<Product> products, {
+    String duplicateStrategy = 'skip',
+    bool dryRun = false,
+  }) async {
+    final existing = await getProducts();
+    final bySku = {for (final p in existing) p.sku.toLowerCase(): p};
+    int imported = 0;
+    int updated = 0;
+    int skipped = 0;
+
+    for (final p in products) {
+      final skuKey = p.sku.trim().toLowerCase();
+      final match = skuKey.isNotEmpty ? bySku[skuKey] : null;
+      if (match != null) {
+        if (duplicateStrategy == 'skip') {
+          skipped++;
+          continue;
+        } else if (duplicateStrategy == 'reject') {
+          return {
+            'success': false,
+            'total_rows': products.length,
+            'imported_count': 0,
+            'updated_count': 0,
+            'skipped_count': 0,
+            'errors': [
+              {'row': 0, 'field': 'sku', 'error': "SKU '${p.sku}' already exists"}
+            ],
+          };
+        } else {
+          if (!dryRun) {
+            await saveProduct(p.copyWith(
+              nameEn: p.nameEn,
+              unitPriceCents: p.unitPriceCents,
+              purchasePriceCents: p.purchasePriceCents,
+              taxRateBasisPoints: p.taxRateBasisPoints,
+              stockQuantity: p.stockQuantity,
+              imageUrl: p.imageUrl.isNotEmpty ? p.imageUrl : match.imageUrl,
+            ));
+          }
+          updated++;
+        }
+      } else {
+        if (!dryRun) {
+          final withId = p.id.isEmpty ? Product(
+            id: _uuid.v4(),
+            categoryId: p.categoryId,
+            sku: p.sku,
+            barcode: p.barcode,
+            nameEn: p.nameEn,
+            nameSecondary: p.nameSecondary,
+            unit: p.unit,
+            unitPriceCents: p.unitPriceCents,
+            purchasePriceCents: p.purchasePriceCents,
+            taxRateBasisPoints: p.taxRateBasisPoints,
+            taxInclusive: p.taxInclusive,
+            stockQuantity: p.stockQuantity,
+            minStockAlert: p.minStockAlert,
+            imageUrl: p.imageUrl,
+          ) : p;
+          await saveProduct(withId);
+        }
+        imported++;
+      }
+    }
+
+    return {
+      'success': true,
+      'dry_run': dryRun,
+      'total_rows': products.length,
+      'imported_count': imported,
+      'updated_count': updated,
+      'skipped_count': skipped,
+      'errors': [],
+    };
+  }
+
+  @override
   Future<void> deleteProduct(String id) async {
     final idx = _memProducts.indexWhere((p) => p.id == id);
     if (idx != -1) {

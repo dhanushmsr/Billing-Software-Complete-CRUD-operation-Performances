@@ -11,6 +11,7 @@ import '../providers/app_state_provider.dart';
 import '../providers/billing_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/sales_provider.dart';
+import '../widgets/common/product_image_avatar.dart';
 
 class BillingScreen extends StatefulWidget {
   const BillingScreen({super.key});
@@ -539,11 +540,11 @@ class _BillingScreenState extends State<BillingScreen> {
                                       ),
                                     )
                                   : GridView.builder(
-                                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: isDesktop ? 3 : 2,
+                                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                                        maxCrossAxisExtent: isDesktop ? 230 : 210,
                                         crossAxisSpacing: 10,
                                         mainAxisSpacing: 10,
-                                        childAspectRatio: isDesktop ? 1.6 : 1.3,
+                                        mainAxisExtent: 152,
                                       ),
                                       itemCount: catalog.products.length,
                                       itemBuilder: (context, index) {
@@ -955,51 +956,66 @@ class _BillingScreenState extends State<BillingScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
+                if (product.imageUrl.isNotEmpty) ...[
+                  ProductImageAvatar(
+                    imageUrl: product.imageUrl,
+                    fallbackLabel: product.nameEn,
+                    size: 40,
+                    borderRadius: 8,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
                         product.nameEn,
                         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF0F172A)),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: product.stockQuantity <= product.minStockAlert ? const Color(0xFFFEE2E2) : const Color(0xFFE0F2FE),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '${product.stockQuantity} ${product.unit}',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          color: product.stockQuantity <= product.minStockAlert ? const Color(0xFFDC2626) : const Color(0xFF0284C7),
+                      if (product.nameSecondary.isNotEmpty)
+                        Text(
+                          product.nameSecondary,
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (product.nameSecondary.isNotEmpty)
-                  Text(
-                    product.nameSecondary,
-                    style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
-                    maxLines: 1,
+                    ],
                   ),
+                ),
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: product.stockQuantity <= product.minStockAlert ? const Color(0xFFFEE2E2) : const Color(0xFFE0F2FE),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${product.stockQuantity} ${product.unit}',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: product.stockQuantity <= product.minStockAlert ? const Color(0xFFDC2626) : const Color(0xFF0284C7),
+                    ),
+                  ),
+                ),
               ],
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  Money(product.unitPriceCents).format(symbol: sym),
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF4F46E5)),
+                Expanded(
+                  child: Text(
+                    Money(product.unitPriceCents).format(symbol: sym),
+                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF4F46E5)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 Container(
                   padding: const EdgeInsets.all(4),

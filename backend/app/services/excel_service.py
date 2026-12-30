@@ -21,6 +21,7 @@ HEADER_MAPPING = {
     "stock_quantity": ["stock quantity", "qty"],
     "min_stock_alert": ["min stock alert", "min stock", "alert quantity"],
     "category": ["category", "category name"],
+    "image_url": ["image url", "image_url", "image", "photo url", "photo"],
 }
 
 REQUIRED_HEADERS = ["sku", "name_en", "unit_price"]
@@ -55,6 +56,7 @@ def generate_product_template() -> bytes:
         "Stock Quantity",
         "Min Stock Alert",
         "Category",
+        "Image URL",
     ]
 
     header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
@@ -89,6 +91,7 @@ def generate_product_template() -> bytes:
             50,
             10,
             "Electronics",
+            "https://example.com/images/mouse.png",
         ],
         [
             "PRD-002",
@@ -102,6 +105,7 @@ def generate_product_template() -> bytes:
             120,
             20,
             "Accessories",
+            "",
         ],
     ]
 
@@ -311,6 +315,9 @@ def parse_and_validate_products_excel(file_bytes: bytes) -> Tuple[List[Dict[str,
                 err("min_stock_alert", f"Min Stock Alert: {e}")
 
         category_name = text(row_data, "category", 100)[:100]
+        image_url = text(row_data, "image_url", 2000)[:2000]
+        if image_url and not (image_url.lower().startswith("https://") or image_url.lower().startswith("http://")):
+            err("image_url", "Image URL must start with https:// or http://")
 
         if row_errors:
             errors.extend(row_errors)
@@ -320,6 +327,7 @@ def parse_and_validate_products_excel(file_bytes: bytes) -> Tuple[List[Dict[str,
                 "unit_price_cents": unit_price_cents, "purchase_price_cents": purchase_price_cents,
                 "tax_rate_basis_points": tax_basis_points, "tax_inclusive": tax_inclusive,
                 "stock_quantity": stock_quantity, "min_stock_alert": min_stock_alert, "category_name": category_name,
+                "image_url": image_url,
             })
 
     return valid_rows, errors
@@ -342,6 +350,7 @@ def export_products_to_excel(products: List[Dict[str, Any]]) -> bytes:
         "Stock Quantity",
         "Min Stock Alert",
         "Status",
+        "Image URL",
     ]
 
     header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
@@ -377,6 +386,7 @@ def export_products_to_excel(products: List[Dict[str, Any]]) -> bytes:
             p.get("stock_quantity", 0),
             p.get("min_stock_alert", 10),
             "Active" if p.get("is_active", True) else "Inactive",
+            sanitize_cell_value(p.get("image_url", "")),
         ]
         for col_idx, val in enumerate(row_values, 1):
             cell = ws.cell(row=row_idx, column=col_idx, value=val)

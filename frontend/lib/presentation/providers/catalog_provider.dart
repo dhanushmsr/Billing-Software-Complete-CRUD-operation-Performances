@@ -49,6 +49,22 @@ class CatalogProvider extends ChangeNotifier {
     await loadCatalog();
   }
 
+  Future<Map<String, dynamic>> bulkSaveProducts(
+    List<Product> products, {
+    String duplicateStrategy = 'skip',
+    bool dryRun = false,
+  }) async {
+    final res = await _catalogRepo.bulkSaveProducts(
+      products,
+      duplicateStrategy: duplicateStrategy,
+      dryRun: dryRun,
+    );
+    if (!dryRun) {
+      await loadCatalog();
+    }
+    return res;
+  }
+
   Future<void> deleteProduct(String id) async {
     await _catalogRepo.deleteProduct(id);
     await loadCatalog();

@@ -373,6 +373,44 @@ class SaasAuthService {
     await apiClient.put('/super-admin/vendors/$tenantId/status?new_status=$newStatus');
   }
 
+  Future<Map<String, dynamic>> updateVendorProfile(String tenantId, Map<String, dynamic> data) async {
+    final res = await apiClient.put('/super-admin/vendors/$tenantId', body: data);
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> listVendorUsers(String tenantId) async {
+    final res = await apiClient.get('/super-admin/vendors/$tenantId/users');
+    if (res is List) {
+      return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> updateVendorUserProfile(
+    String tenantId,
+    String userId,
+    Map<String, dynamic> data,
+  ) async {
+    final res = await apiClient.put('/super-admin/vendors/$tenantId/users/$userId', body: data);
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<Map<String, dynamic>> resetVendorPassword(
+    String tenantId, {
+    String? userId,
+    String? newPassword,
+    bool requireChangeOnLogin = true,
+  }) async {
+    final body = <String, dynamic>{
+      'require_change_on_login': requireChangeOnLogin,
+    };
+    if (userId != null && userId.isNotEmpty) body['user_id'] = userId;
+    if (newPassword != null && newPassword.isNotEmpty) body['new_password'] = newPassword;
+
+    final res = await apiClient.post('/super-admin/vendors/$tenantId/reset-password', body: body);
+    return Map<String, dynamic>.from(res as Map);
+  }
+
   Future<List<Map<String, dynamic>>> listPlans() async {
     final res = await apiClient.get('/super-admin/plans');
     if (res is List) {

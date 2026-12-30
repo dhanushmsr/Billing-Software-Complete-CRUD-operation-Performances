@@ -104,6 +104,27 @@ class InMemoryCatalogRepository implements ICatalogRepository {
   }
 
   @override
+  Future<Map<String, dynamic>> bulkSaveProducts(
+    List<Product> products, {
+    String duplicateStrategy = 'skip',
+    bool dryRun = false,
+  }) async {
+    int imported = 0;
+    for (final p in products) {
+      if (!dryRun) await saveProduct(p);
+      imported++;
+    }
+    return {
+      'success': true,
+      'total_rows': products.length,
+      'imported_count': imported,
+      'updated_count': 0,
+      'skipped_count': 0,
+      'errors': [],
+    };
+  }
+
+  @override
   Future<void> deleteProduct(String id) async {
     final idx = _products.indexWhere((p) => p.id == id);
     if (idx != -1) {

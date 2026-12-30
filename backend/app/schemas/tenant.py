@@ -136,3 +136,21 @@ class TenantResponse(BaseModel):
     branches: List[BranchModel] = []
     plan_id: str
     created_at: datetime
+
+
+class SuperAdminVendorUpdate(TenantUpdate):
+    plan_id: Optional[str] = Field(None, min_length=1, max_length=64)
+    status: Optional[Literal["ACTIVE", "INACTIVE", "SUSPENDED", "TRIAL"]] = None
+
+
+class SuperAdminPasswordResetRequest(BaseModel):
+    user_id: Optional[str] = None
+    new_password: Optional[str] = Field(None, min_length=8, max_length=128)
+    require_change_on_login: bool = True
+
+
+class SuperAdminVendorUserUpdate(BaseModel):
+    full_name: Optional[str] = Field(None, min_length=2, max_length=100)
+    email: Optional[str] = Field(None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    is_active: Optional[bool] = None
+

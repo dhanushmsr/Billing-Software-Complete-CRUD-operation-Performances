@@ -1,7 +1,7 @@
 """Central authorization helpers shared by endpoints (permission + branch decisions)."""
 from typing import Any, Dict, Optional
 
-OWNER_ROLES = ("SUPER_ADMIN", "VENDOR_OWNER")
+OWNER_ROLES = ("SUPER_ADMIN", "VENDOR_OWNER", "VENDOR_ADMIN", "OWNER")
 
 
 def user_has_permission(user: Dict[str, Any], permission: str) -> bool:

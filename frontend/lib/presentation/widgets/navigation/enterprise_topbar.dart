@@ -28,7 +28,7 @@ class EnterpriseTopbar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= 960;
-        final isTablet = constraints.maxWidth >= 680 && constraints.maxWidth < 960;
+        final isCompactBadge = constraints.maxWidth < 860;
         final isMobile = constraints.maxWidth < 680;
         final showBreadcrumbs = constraints.maxWidth >= 1150 && breadcrumbs.isNotEmpty;
 
@@ -147,9 +147,9 @@ class EnterpriseTopbar extends StatelessWidget {
                     ),
                   ),
 
-                // Mode Badge: icon-only on mobile, full pill on desktop/tablet
+                // Mode Badge: icon-only below 860px, full pill on wide desktop
                 const SizedBox(width: 6),
-                if (isMobile)
+                if (isCompactBadge)
                   Tooltip(
                     message: modeLabel,
                     child: Container(
@@ -198,7 +198,10 @@ class EnterpriseTopbar extends StatelessWidget {
 
                 if (quickAction != null) ...[
                   const SizedBox(width: 6),
-                  quickAction!,
+                  Flexible(
+                    flex: 0,
+                    child: quickAction!,
+                  ),
                 ],
               ],
             ),
