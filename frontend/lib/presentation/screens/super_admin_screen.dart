@@ -485,10 +485,15 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           title: 'Vendor Management & Tenants',
           subtitle: 'Audit tenant accounts, modify subscription plans, activate or suspend platform access',
           actions: [
-            FilledButton.icon(
+            OutlinedButton.icon(
               onPressed: _loadAllData,
               icon: const Icon(Icons.refresh_rounded, size: 16),
               label: const Text('Refresh Vendors'),
+            ),
+            FilledButton.icon(
+              onPressed: () => _showAddVendorDialog(context),
+              icon: const Icon(Icons.add_business_rounded, size: 16),
+              label: const Text('Add Vendor'),
             ),
           ],
         ),
@@ -1109,6 +1114,272 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     );
   }
 
+  void _showAddVendorDialog(BuildContext context) {
+    final bizCtrl = TextEditingController();
+    final ownerCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final addrCtrl = TextEditingController();
+    final taxCtrl = TextEditingController();
+    final pwCtrl = TextEditingController();
+    String selectedPlan = _plans.isNotEmpty ? (_plans.first['plan_id'] ?? 'basic').toString() : 'basic';
+    String selectedIndustry = 'general';
+    bool autoGeneratePw = true;
+    bool requireChange = false;
+    bool obscure = true;
+    bool saving = false;
+    String? createdTempPw;
+    String? createdEmail;
+
+    final planIds = _plans.map((p) => (p['plan_id'] ?? '').toString()).where((id) => id.isNotEmpty).toList();
+    if (planIds.isEmpty) planIds.add('basic');
+    if (!planIds.contains(selectedPlan)) selectedPlan = planIds.first;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.add_business_rounded, color: AppColors.primary, size: 24),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('Add New Vendor', style: AppTypography.h2)),
+            ],
+          ),
+          content: SizedBox(
+            width: 540,
+            child: SingleChildScrollView(
+              child: createdTempPw != null
+                  ? Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.successLight,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.successBorder),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Vendor created for ${createdEmail ?? ""}',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.slate900),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text('Temporary Password (copy and share securely):', style: TextStyle(fontSize: 11, color: AppColors.slate600)),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SelectableText(
+                                  createdTempPw!,
+                                  style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w900, fontSize: 15),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.copy_rounded, size: 18),
+                                tooltip: 'Copy Password',
+                                onPressed: () {
+                                  Clipboard.setData(ClipboardData(text: createdTempPw!));
+                                  ScaffoldMessenger.of(this.context).showSnackBar(
+                                    const SnackBar(content: Text('Temporary password copied to clipboard')),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: bizCtrl,
+                                decoration: const InputDecoration(labelText: 'Business Name *', isDense: true),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                controller: ownerCtrl,
+                                decoration: const InputDecoration(labelText: 'Owner Name *', isDense: true),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: emailCtrl,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: const InputDecoration(labelText: 'Owner Email *', isDense: true),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                controller: phoneCtrl,
+                                decoration: const InputDecoration(labelText: 'Phone', isDense: true),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: addrCtrl,
+                          decoration: const InputDecoration(labelText: 'Business Address', isDense: true),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: taxCtrl,
+                                decoration: const InputDecoration(labelText: 'Tax ID / GSTIN', isDense: true),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: selectedIndustry,
+                                decoration: const InputDecoration(labelText: 'Industry', isDense: true),
+                                items: const [
+                                  DropdownMenuItem(value: 'general', child: Text('General')),
+                                  DropdownMenuItem(value: 'retail', child: Text('Retail')),
+                                  DropdownMenuItem(value: 'grocery', child: Text('Grocery / Supermarket')),
+                                  DropdownMenuItem(value: 'pharmacy', child: Text('Pharmacy')),
+                                  DropdownMenuItem(value: 'electronics', child: Text('Electronics')),
+                                  DropdownMenuItem(value: 'fashion', child: Text('Fashion & Apparel')),
+                                  DropdownMenuItem(value: 'restaurant', child: Text('Restaurant / Cafe')),
+                                  DropdownMenuItem(value: 'wholesale', child: Text('Wholesale')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setModalState(() => selectedIndustry = v);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          initialValue: selectedPlan,
+                          decoration: const InputDecoration(labelText: 'Subscription Plan', isDense: true),
+                          items: planIds.map((id) => DropdownMenuItem(value: id, child: Text(id.toUpperCase()))).toList(),
+                          onChanged: (v) {
+                            if (v != null) setModalState(() => selectedPlan = v);
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Auto-generate temporary password', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          value: autoGeneratePw,
+                          onChanged: (val) => setModalState(() => autoGeneratePw = val),
+                        ),
+                        if (!autoGeneratePw) ...[
+                          TextField(
+                            controller: pwCtrl,
+                            obscureText: obscure,
+                            decoration: InputDecoration(
+                              labelText: 'Initial Password (min 8 chars) *',
+                              isDense: true,
+                              suffixIcon: IconButton(
+                                icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
+                                onPressed: () => setModalState(() => obscure = !obscure),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Require password change on first login', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          value: requireChange,
+                          onChanged: (val) => setModalState(() => requireChange = val),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: Text(createdTempPw != null ? 'Done' : 'Cancel'),
+            ),
+            if (createdTempPw == null)
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (bizCtrl.text.trim().isEmpty || ownerCtrl.text.trim().isEmpty || emailCtrl.text.trim().isEmpty) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(content: Text('Business Name, Owner Name, and Email are required.'), backgroundColor: AppColors.danger),
+                          );
+                          return;
+                        }
+                        if (!autoGeneratePw && pwCtrl.text.trim().length < 8) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(content: Text('Password must be at least 8 characters.'), backgroundColor: AppColors.danger),
+                          );
+                          return;
+                        }
+                        setModalState(() => saving = true);
+                        try {
+                          final payload = <String, dynamic>{
+                            'business_name': bizCtrl.text.trim(),
+                            'owner_name': ownerCtrl.text.trim(),
+                            'email': emailCtrl.text.trim(),
+                            'phone': phoneCtrl.text.trim(),
+                            'address': addrCtrl.text.trim(),
+                            'tax_id': taxCtrl.text.trim(),
+                            'industry_type': selectedIndustry,
+                            'plan_id': selectedPlan,
+                            'require_change_on_login': requireChange,
+                          };
+                          if (!autoGeneratePw) {
+                            payload['password'] = pwCtrl.text.trim();
+                          }
+                          final res = await this.context.read<SaasAuthService>().createVendor(payload);
+                          await _loadAllData();
+                          if (res['temporary_password'] != null) {
+                            setModalState(() {
+                              createdTempPw = res['temporary_password'].toString();
+                              createdEmail = res['email']?.toString();
+                              saving = false;
+                            });
+                          } else {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                const SnackBar(content: Text('Vendor created successfully'), backgroundColor: AppColors.slate900),
+                              );
+                            }
+                          }
+                        } catch (e) {
+                          setModalState(() => saving = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              SnackBar(content: Text('Failed to create vendor: $e'), backgroundColor: AppColors.danger),
+                            );
+                          }
+                        }
+                      },
+                child: Text(saving ? 'Creating...' : 'Create Vendor'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showResetVendorPasswordDialog(
     BuildContext context,
     Map<String, dynamic> vendor, {
@@ -1117,7 +1388,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
     final tenantId = (vendor['tenant_id'] ?? '').toString();
     final newPwCtrl = TextEditingController();
     bool autoGenerate = true;
-    bool requireChange = true;
+    bool requireChange = false;
     bool obscure = true;
     bool submitting = false;
     String? generatedTemp;

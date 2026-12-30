@@ -10,6 +10,7 @@ import 'industry_settings_screen.dart';
 import 'invoice_designer_screen.dart';
 import 'mode_select_screen.dart';
 import 'offline_setup_screen.dart';
+import 'saas_login_screen.dart';
 import 'staff_management_screen.dart';
 
 class SettingsHubScreen extends StatelessWidget {
@@ -206,6 +207,18 @@ class SettingsHubScreen extends StatelessWidget {
             },
           ),
           const SizedBox(height: 12),
+          if (context.watch<SaasAuthProvider>().isAuthenticated) ...[
+            _buildActionTile(
+              context,
+              icon: Icons.password_rounded,
+              iconColor: const Color(0xFF0284C7),
+              iconBg: const Color(0xFFE0F2FE),
+              title: 'Update Account Password',
+              subtitle: 'Change your current or temporary password to a new personal password',
+              onTap: () => _showChangePasswordDialog(context),
+            ),
+            const SizedBox(height: 12),
+          ],
           _buildActionTile(
             context,
             icon: Icons.logout_rounded,
@@ -220,6 +233,120 @@ class SettingsHubScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  void _showChangePasswordDialog(BuildContext context) {
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    bool obscure = true;
+    bool saving = false;
+    String? errorMsg;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(Icons.password_rounded, color: Color(0xFF0284C7)),
+              SizedBox(width: 10),
+              Text('Update Password', style: TextStyle(fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Enter your current (or temporary) password and choose a new password (min 10 characters with mixed case, digits, or symbols).',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: currentCtrl,
+                  obscureText: obscure,
+                  decoration: const InputDecoration(labelText: 'Current Password *', isDense: true),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: newCtrl,
+                  obscureText: obscure,
+                  decoration: InputDecoration(
+                    labelText: 'New Password *',
+                    isDense: true,
+                    suffixIcon: IconButton(
+                      icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
+                      onPressed: () => setModalState(() => obscure = !obscure),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirmCtrl,
+                  obscureText: obscure,
+                  decoration: const InputDecoration(labelText: 'Confirm New Password *', isDense: true),
+                ),
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Text(errorMsg!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (currentCtrl.text.isEmpty || newCtrl.text.isEmpty) {
+                        setModalState(() => errorMsg = 'All fields are required.');
+                        return;
+                      }
+                      if (newCtrl.text != confirmCtrl.text) {
+                        setModalState(() => errorMsg = 'New passwords do not match.');
+                        return;
+                      }
+                      setModalState(() {
+                        saving = true;
+                        errorMsg = null;
+                      });
+                      try {
+                        await context.read<SaasAuthProvider>().changePassword(currentCtrl.text, newCtrl.text);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Password updated! Please sign in with your new password.'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                          Navigator.of(context).pushAndRemoveUntil(
+                            MaterialPageRoute(builder: (_) => const SaasLoginScreen()),
+                            (route) => false,
+                          );
+                        }
+                      } catch (e) {
+                        setModalState(() {
+                          saving = false;
+                          errorMsg = e.toString().replaceAll('Exception: ', '');
+                        });
+                      }
+                    },
+              child: Text(saving ? 'Updating...' : 'Update Password'),
+            ),
+          ],
+        ),
+      ),
+    ).then((_) {
+      currentCtrl.dispose();
+      newCtrl.dispose();
+      confirmCtrl.dispose();
+    });
   }
 
   Future<void> _handleLogout(BuildContext context) async {

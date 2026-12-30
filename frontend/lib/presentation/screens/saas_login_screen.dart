@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../services/remember_me_storage.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/saas_auth_provider.dart';
 import 'mode_select_screen.dart';
+import 'security_setup_screen.dart';
 import 'standalone_main_shell.dart';
 import 'super_admin_screen.dart';
 
@@ -19,6 +21,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _isRegistering = false;
   bool _obscurePassword = true;
+  bool _rememberMe = true;
 
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
@@ -29,6 +32,22 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
 
   String _selectedIndustry = 'general';
   String _selectedPlan = 'basic';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedCredentials();
+  }
+
+  Future<void> _loadSavedCredentials() async {
+    final saved = await loadRememberedCredentials();
+    if (!mounted || saved == null) return;
+    setState(() {
+      _emailCtrl.text = saved['email'] ?? '';
+      _passwordCtrl.text = saved['password'] ?? '';
+      _rememberMe = true;
+    });
+  }
 
   @override
   void dispose() {

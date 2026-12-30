@@ -16,6 +16,7 @@ from app.db.mongodb import get_database
 from app.schemas.plan import PlanCreate, PlanUpdate, PlanResponse
 from app.schemas.tenant import (
     TenantResponse,
+    SuperAdminVendorCreate,
     SuperAdminVendorUpdate,
     SuperAdminPasswordResetRequest,
     SuperAdminVendorUserUpdate,
@@ -75,6 +76,133 @@ async def list_vendors(
             created_at=doc["created_at"],
         ))
     return vendors
+
+
+@router.post("/vendors", status_code=status.HTTP_201_CREATED)
+async def create_vendor(
+    payload: SuperAdminVendorCreate,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Onboards a new vendor tenant and primary VENDOR_OWNER account."""
+    email_lower = payload.email.strip().lower()
+    existing_user = await db.users.find_one({"email": email_lower})
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this email already exists",
+        )
+
+    plan_key = payload.plan_id.strip().lower()
+    plan = await db.plans.find_one({"plan_id": plan_key})
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Plan '{plan_key}' not found")
+
+    generated_temp: Optional[str] = None
+    if payload.password:
+        pw_problems = validate_password_strength(payload.password)
+        if pw_problems:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password " + "; ".join(pw_problems))
+        if await is_breached(payload.password):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This password has appeared in a known data breach.")
+        plain_password = payload.password
+    else:
+        generated_temp = _generate_temp_password()
+        plain_password = generated_temp
+
+    tenant_id = f"tnt-{uuid.uuid4().hex[:12]}"
+    user_id = f"usr-{uuid.uuid4().hex[:12]}"
+    branch_id = f"br-{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc)
+
+    tenant_doc = {
+        "tenant_id": tenant_id,
+        "business_name": payload.business_name.strip(),
+        "legal_name": (payload.legal_name or payload.business_name).strip(),
+        "email": email_lower,
+        "phone": (payload.phone or "").strip(),
+        "address": (payload.address or "").strip(),
+        "tax_id": (payload.tax_id or "").strip(),
+        "industry_type": payload.industry_type or "general",
+        "currency_code": "INR",
+        "currency_symbol": "₹",
+        "status": payload.status,
+        "plan_id": plan_key,
+        "branches": [
+            {
+                "branch_id": branch_id,
+                "name": "Main Store / Head Office",
+                "address": (payload.address or "").strip(),
+                "phone": (payload.phone or "").strip(),
+                "is_main": True,
+            }
+        ],
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.tenants.insert_one(tenant_doc)
+
+    owner_user = {
+        "user_id": user_id,
+        "tenant_id": tenant_id,
+        "email": email_lower,
+        "full_name": payload.owner_name.strip(),
+        "hashed_password": hash_password(plain_password),
+        "role": "VENDOR_OWNER",
+        "permissions": ["*"],
+        "branch_ids": [branch_id],
+        "is_active": True,
+        "must_change_password": payload.require_change_on_login,
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.users.insert_one(owner_user)
+
+    await db.subscriptions.insert_one({
+        "subscription_id": f"sub-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "plan_id": plan_key,
+        "status": "ACTIVE",
+        "current_period_start": now,
+        "auto_renew": True,
+        "created_at": now,
+        "updated_at": now,
+    })
+
+    await _audit_append(db, "audit_logs", {
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "VENDOR_CREATED_BY_SUPER_ADMIN",
+        "resource": "tenants",
+        "details": f"Super Admin created vendor '{tenant_doc['business_name']}' ({tenant_id}) for {email_lower}",
+        "created_at": now,
+    })
+
+    resp = {
+        "tenant": TenantResponse(
+            tenant_id=tenant_doc["tenant_id"],
+            business_name=tenant_doc["business_name"],
+            legal_name=tenant_doc["legal_name"],
+            email=tenant_doc["email"],
+            phone=tenant_doc["phone"],
+            address=tenant_doc["address"],
+            tax_id=tenant_doc["tax_id"],
+            industry_type=tenant_doc["industry_type"],
+            currency_code=tenant_doc["currency_code"],
+            currency_symbol=tenant_doc["currency_symbol"],
+            status=tenant_doc["status"],
+            branches=tenant_doc["branches"],
+            plan_id=tenant_doc["plan_id"],
+            created_at=tenant_doc["created_at"],
+        ).model_dump(),
+        "user_id": user_id,
+        "email": email_lower,
+        "must_change_password": payload.require_change_on_login,
+    }
+    if generated_temp is not None:
+        resp["temporary_password"] = generated_temp
+    return resp
 
 
 @router.put("/vendors/{tenant_id}/status")

@@ -369,6 +369,11 @@ class SaasAuthService {
     return [];
   }
 
+  Future<Map<String, dynamic>> createVendor(Map<String, dynamic> data) async {
+    final res = await apiClient.post('/super-admin/vendors', body: data);
+    return Map<String, dynamic>.from(res as Map);
+  }
+
   Future<void> updateVendorStatus(String tenantId, String newStatus) async {
     await apiClient.put('/super-admin/vendors/$tenantId/status?new_status=$newStatus');
   }

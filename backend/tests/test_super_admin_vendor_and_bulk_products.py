@@ -144,3 +144,50 @@ async def test_product_images_and_bulk_upload(
     assert by_sku["IMG-001"]["name_en"] == "Basmati Rice Premium 1kg"
     assert by_sku["IMG-001"]["image_url"] == sample_png_b64
     assert by_sku["IMG-002"]["image_url"] == "https://example.com/honey.jpg"
+
+
+@pytest.mark.asyncio
+async def test_super_admin_create_vendor_with_temp_password(
+    client: AsyncClient,
+    super_admin_token: str,
+):
+    sa_headers = {"Authorization": f"Bearer {super_admin_token}"}
+    create_res = await client.post(
+        f"{settings.API_V1_STR}/super-admin/vendors",
+        headers=sa_headers,
+        json={
+            "business_name": "Sunrise Mart",
+            "owner_name": "Arun Kumar",
+            "email": "arun@sunrisemart.test",
+            "phone": "+91 98765 43210",
+            "plan_id": "basic",
+        },
+    )
+    assert create_res.status_code == 201
+    data = create_res.json()
+    assert data["tenant"]["business_name"] == "Sunrise Mart"
+    assert data["must_change_password"] is False
+    temp_pw = data["temporary_password"]
+
+    # Vendor can log in with temp password and immediately add a product without being blocked
+    login_res = await client.post(
+        f"{settings.API_V1_STR}/auth/login",
+        json={"email": "arun@sunrisemart.test", "password": temp_pw},
+    )
+    assert login_res.status_code == 200
+    assert login_res.json()["must_change_password"] is False
+    token = login_res.json()["access_token"]
+
+    prod_res = await client.post(
+        f"{settings.API_V1_STR}/catalog/products",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "sku": "SUN-001",
+            "name_en": "Idly Batter 1kg",
+            "unit": "PCS",
+            "unit_price_cents": 6500,
+            "stock_quantity": 20,
+        },
+    )
+    assert prod_res.status_code == 201
+

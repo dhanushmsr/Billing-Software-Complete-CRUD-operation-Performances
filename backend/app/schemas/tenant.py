@@ -138,6 +138,21 @@ class TenantResponse(BaseModel):
     created_at: datetime
 
 
+class SuperAdminVendorCreate(BaseModel):
+    business_name: str = Field(..., min_length=1, max_length=120)
+    legal_name: Optional[str] = Field(None, max_length=160)
+    owner_name: str = Field(..., min_length=1, max_length=100)
+    email: str = Field(..., max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: Optional[str] = Field(None, min_length=8, max_length=128)
+    phone: Optional[str] = Field("", max_length=30)
+    address: Optional[str] = Field("", max_length=500)
+    tax_id: Optional[str] = Field("", max_length=30)
+    industry_type: str = Field("general", max_length=40, pattern=r"^[a-z0-9_\-]+$")
+    plan_id: str = Field("basic", min_length=1, max_length=64)
+    status: Literal["ACTIVE", "INACTIVE", "SUSPENDED", "TRIAL"] = "ACTIVE"
+    require_change_on_login: bool = False
+
+
 class SuperAdminVendorUpdate(TenantUpdate):
     plan_id: Optional[str] = Field(None, min_length=1, max_length=64)
     status: Optional[Literal["ACTIVE", "INACTIVE", "SUSPENDED", "TRIAL"]] = None
@@ -146,7 +161,7 @@ class SuperAdminVendorUpdate(TenantUpdate):
 class SuperAdminPasswordResetRequest(BaseModel):
     user_id: Optional[str] = None
     new_password: Optional[str] = Field(None, min_length=8, max_length=128)
-    require_change_on_login: bool = True
+    require_change_on_login: bool = False
 
 
 class SuperAdminVendorUserUpdate(BaseModel):
