@@ -256,11 +256,18 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
       if (!success && !authProvider.awaitingMfa && authProvider.errorMessage == null) return; // cancelled
     }
     if (success) {
+      if (_rememberMe) {
+        await saveRememberedCredentials(_emailCtrl.text.trim(), _passwordCtrl.text.trim());
+      } else {
+        await clearRememberedCredentials();
+      }
+      if (!mounted) return;
       final appState = context.read<AppStateProvider>();
       await appState.selectMode(AppMode.onlineSaas);
-      if (mounted) {
+      if (mounted && !authProvider.securitySetupRequired) {
         context.read<CatalogProvider>().loadCatalog();
       }
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -268,7 +275,13 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
           backgroundColor: Colors.green,
         ),
       );
-      if (authProvider.currentUser?.role == 'SUPER_ADMIN') {
+      if (authProvider.securitySetupRequired) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const SecuritySetupScreen()),
+          (route) => false,
+        );
+      } else if (authProvider.currentUser?.role == 'SUPER_ADMIN') {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const SuperAdminScreen()),
@@ -445,7 +458,34 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 24),
+                      if (!_isRegistering) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            InkWell(
+                              onTap: () => setState(() => _rememberMe = !_rememberMe),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Checkbox(
+                                    value: _rememberMe,
+                                    onChanged: (v) => setState(() => _rememberMe = v ?? false),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  const Text('Remember me', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                                ],
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _showForgotPassword,
+                              child: const Text('Forgot password?', style: TextStyle(fontSize: 13)),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 18),
                       FilledButton(
                         onPressed: authProvider.isLoading ? null : _handleSubmit,
                         style: FilledButton.styleFrom(
@@ -464,12 +504,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                               ),
                       ),
-                      const SizedBox(height: 16),
-                      if (!_isRegistering)
-                        TextButton(
-                          onPressed: _showForgotPassword,
-                          child: const Text('Forgot password?', style: TextStyle(fontSize: 13)),
-                        ),
+                      const SizedBox(height: 12),
                       TextButton(
                         onPressed: () {
                           setState(() => _isRegistering = !_isRegistering);
