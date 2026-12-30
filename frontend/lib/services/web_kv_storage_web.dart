@@ -37,3 +37,27 @@ void setUrlHashSection(String section) {
     }
   } catch (_) {}
 }
+
+String? readSessionKv(String key) {
+  try {
+    return web.window.sessionStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeSessionKv(String key, String value) {
+  try {
+    if (value.isEmpty) {
+      web.window.sessionStorage.removeItem(key);
+    } else {
+      web.window.sessionStorage.setItem(key, value);
+    }
+  } catch (_) {}
+}
+
+void removeSessionKv(String key) {
+  try {
+    web.window.sessionStorage.removeItem(key);
+  } catch (_) {}
+}

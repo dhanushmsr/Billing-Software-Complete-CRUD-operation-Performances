@@ -7,6 +7,7 @@ import '../../services/web_kv_storage.dart';
 import '../navigation/nav_item.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/billing_provider.dart';
+import '../providers/catalog_provider.dart';
 import '../providers/saas_auth_provider.dart';
 import '../widgets/navigation/enterprise_sidebar.dart';
 import '../widgets/navigation/enterprise_topbar.dart';
@@ -59,9 +60,14 @@ class _StandaloneMainShellState extends State<StandaloneMainShell> {
     }
     // Default cashiers directly to billing desk if no saved section
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final user = context.read<SaasAuthProvider>().currentUser;
+      if (!mounted) return;
+      final auth = context.read<SaasAuthProvider>();
+      final user = auth.currentUser;
       if (savedSec == null && user?.role.toUpperCase() == 'CASHIER') {
         _selectSection('billing');
+      }
+      if (auth.isAuthenticated) {
+        context.read<CatalogProvider>().loadCatalog();
       }
     });
   }

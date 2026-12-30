@@ -13,3 +13,9 @@ void writeWebKv(String key, String value) {
 String? getUrlHashSection() => null;
 
 void setUrlHashSection(String section) {}
+
+String? readSessionKv(String key) => null;
+
+void writeSessionKv(String key, String value) {}
+
+void removeSessionKv(String key) {}

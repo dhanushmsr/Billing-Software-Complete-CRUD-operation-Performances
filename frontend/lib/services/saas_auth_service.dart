@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import '../domain/repositories/i_business_repository.dart';
 import 'api_client.dart';
+import 'web_kv_storage.dart';
 
 /// Thrown by [SaasAuthService.login] when the account has MFA enabled. Carry [mfaToken] to
 /// [SaasAuthService.completeMfaLogin] together with a TOTP code or a recovery code.
@@ -83,6 +85,48 @@ class SaasAuthService {
     }
   }
 
+  static const _tabSessionKey = 'ub_tab_session_v1';
+
+  void _syncTabSession() {
+    if (_inMemoryToken == null || _inMemoryToken!.isEmpty || _inMemoryUser == null) {
+      removeSessionKv(_tabSessionKey);
+      return;
+    }
+    writeSessionKv(
+      _tabSessionKey,
+      jsonEncode({
+        'access_token': _inMemoryToken,
+        'refresh_token': _refreshToken,
+        'user': {
+          ..._inMemoryUser!.toMap(),
+          'must_change_password': _inMemoryUser!.mustChangePassword,
+          'mfa_enrollment_required': _inMemoryUser!.mfaEnrollmentRequired,
+        },
+      }),
+    );
+  }
+
+  void _restoreTabSessionIfNeeded() {
+    if (_inMemoryToken != null && _inMemoryToken!.isNotEmpty) return;
+    final raw = readSessionKv(_tabSessionKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final token = decoded['access_token'] as String?;
+        final userMap = decoded['user'];
+        if (token != null && token.isNotEmpty && userMap is Map<String, dynamic>) {
+          _inMemoryToken = token;
+          _refreshToken = decoded['refresh_token'] as String?;
+          _inMemoryUser = SaasAuthUser.fromMap(userMap);
+          apiClient.setAuthToken(token);
+        }
+      }
+    } catch (_) {
+      removeSessionKv(_tabSessionKey);
+    }
+  }
+
   SaasAuthUser _applySession(Map<String, dynamic> response) {
     final token = response['access_token'] as String;
     final user = SaasAuthUser.fromMap(response);
@@ -90,6 +134,7 @@ class SaasAuthService {
     _refreshToken = response['refresh_token'] as String?;
     _inMemoryUser = user;
     apiClient.setAuthToken(token);
+    _syncTabSession();
     return user;
   }
 
@@ -132,11 +177,13 @@ class SaasAuthService {
       _inMemoryToken = response['access_token'] as String;
       _refreshToken = response['refresh_token'] as String?;
       apiClient.setAuthToken(_inMemoryToken);
+      _syncTabSession();
       return true;
     } catch (_) {
       _inMemoryToken = null;
       _refreshToken = null;
       apiClient.setAuthToken(null);
+      removeSessionKv(_tabSessionKey);
       return false;
     }
   }
@@ -160,6 +207,7 @@ class SaasAuthService {
     _refreshToken = null;
     _inMemoryUser = null;
     apiClient.setAuthToken(null);
+    removeSessionKv(_tabSessionKey);
   }
 
   /// Starts MFA enrollment: returns {secret, otpauth_uri}. Show the secret once.
@@ -234,14 +282,18 @@ class SaasAuthService {
     };
   }
 
-  /// The in-memory access token, if a session is active in this app run.
+  /// The in-memory (or current browser-tab) access token, if a session is active.
   Future<String?> getStoredToken() async {
+    _restoreTabSessionIfNeeded();
     final t = _inMemoryToken;
     if (t != null && t.isNotEmpty) apiClient.setAuthToken(t);
     return t;
   }
 
-  Future<SaasAuthUser?> getStoredUser() async => _inMemoryUser;
+  Future<SaasAuthUser?> getStoredUser() async {
+    _restoreTabSessionIfNeeded();
+    return _inMemoryUser;
+  }
 
   /// Ends the server-side session (revokes access + refresh tokens) and wipes local state.
   Future<void> logout() async {
@@ -258,8 +310,9 @@ class SaasAuthService {
     await clearLocalSession();
   }
 
-  /// Removes any session keys left by older app versions (which stored the token in local storage).
+  /// Removes any session keys left by older app versions and clears the current tab session.
   Future<void> clearLocalSession() async {
+    removeSessionKv(_tabSessionKey);
     await _businessRepo.setSystemMetadata('saas_access_token', '');
     await _businessRepo.setSystemMetadata('saas_user_profile', '');
     await _businessRepo.setSystemMetadata('saas_tenant_id', '');
