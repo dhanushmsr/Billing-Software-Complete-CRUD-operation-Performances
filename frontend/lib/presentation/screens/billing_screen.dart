@@ -11,6 +11,7 @@ import '../providers/app_state_provider.dart';
 import '../providers/billing_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/sales_provider.dart';
+import '../widgets/common/billing_skeleton_loader.dart';
 import '../widgets/common/product_image_avatar.dart';
 
 class BillingScreen extends StatefulWidget {
@@ -609,7 +610,10 @@ class _BillingScreenState extends State<BillingScreen> {
                         // Products grid / list
                         Expanded(
                           child: catalog.isLoading
-                              ? const Center(child: CircularProgressIndicator())
+                              ? const BillingSkeletonLoader(
+                                  mode: SkeletonLayoutMode.grid,
+                                  label: 'Loading Products...',
+                                )
                               : catalog.products.isEmpty
                                   ? Center(
                                       child: Column(

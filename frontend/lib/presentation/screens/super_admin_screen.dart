@@ -9,6 +9,7 @@ import '../../services/web_kv_storage.dart';
 import '../navigation/nav_item.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/saas_auth_provider.dart';
+import '../widgets/common/billing_skeleton_loader.dart';
 import '../widgets/common/empty_state_view.dart';
 import '../widgets/common/page_header.dart';
 import '../widgets/common/stat_card.dart';
@@ -274,7 +275,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         ),
                         Expanded(
                           child: _isLoading
-                              ? const Center(child: CircularProgressIndicator())
+                              ? const BillingSkeletonLoader(
+                                  mode: SkeletonLayoutMode.dashboard,
+                                  label: 'Loading Platform Data...',
+                                )
                               : RefreshIndicator(
                                   onRefresh: _loadAllData,
                                   child: SingleChildScrollView(

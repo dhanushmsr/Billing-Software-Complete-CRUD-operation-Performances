@@ -31,6 +31,7 @@ import 'presentation/screens/offline_setup_screen.dart';
 import 'presentation/screens/saas_login_screen.dart';
 import 'presentation/screens/standalone_main_shell.dart';
 import 'presentation/screens/super_admin_screen.dart';
+import 'presentation/widgets/common/billing_skeleton_loader.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -127,17 +128,10 @@ class RootGatekeeper extends StatelessWidget {
     if (appState.isLoading) {
       return const Scaffold(
         backgroundColor: Color(0xFFF8FAFC),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text(
-                'Initializing Engine...',
-                style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
-              ),
-            ],
+        body: SafeArea(
+          child: BillingSkeletonLoader(
+            mode: SkeletonLayoutMode.fullPage,
+            label: 'Initializing Engine...',
           ),
         ),
       );
@@ -152,7 +146,12 @@ class RootGatekeeper extends StatelessWidget {
       if (authProvider.isLoading) {
         return const Scaffold(
           backgroundColor: Color(0xFFF8FAFC),
-          body: Center(child: CircularProgressIndicator()),
+          body: SafeArea(
+            child: BillingSkeletonLoader(
+              mode: SkeletonLayoutMode.fullPage,
+              label: 'Restoring Workspace...',
+            ),
+          ),
         );
       }
       if (!authProvider.isAuthenticated) {
@@ -174,7 +173,12 @@ class RootGatekeeper extends StatelessWidget {
           if (!snapshot.hasData) {
             return const Scaffold(
               backgroundColor: Color(0xFFF8FAFC),
-              body: Center(child: CircularProgressIndicator()),
+              body: SafeArea(
+                child: BillingSkeletonLoader(
+                  mode: SkeletonLayoutMode.fullPage,
+                  label: 'Verifying License...',
+                ),
+              ),
             );
           }
           final isActivated = snapshot.data == true;

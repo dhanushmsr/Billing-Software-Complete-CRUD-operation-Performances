@@ -4,6 +4,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../services/reports_service.dart';
 import '../providers/app_state_provider.dart';
+import '../widgets/common/billing_skeleton_loader.dart';
 import '../widgets/common/page_header.dart';
 import '../widgets/common/stat_card.dart';
 
@@ -113,7 +114,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
           const SizedBox(height: 20),
 
           if (_isLoading)
-            const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()))
+            const SizedBox(
+              height: 420,
+              child: BillingSkeletonLoader(
+                mode: SkeletonLayoutMode.dashboard,
+                label: 'Crunching Analytics...',
+              ),
+            )
           else ...[
             // Revenue Cards
             LayoutBuilder(

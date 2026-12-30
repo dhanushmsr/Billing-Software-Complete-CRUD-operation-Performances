@@ -9,6 +9,7 @@ import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/sales_provider.dart';
 import '../providers/saas_auth_provider.dart';
+import '../widgets/common/billing_skeleton_loader.dart';
 
 class SalesScreen extends StatefulWidget {
   const SalesScreen({super.key});
@@ -407,7 +408,10 @@ class _SalesScreenState extends State<SalesScreen> {
                 color: Colors.white,
                 clipBehavior: Clip.antiAlias,
                 child: sales.isLoading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const BillingSkeletonLoader(
+                        mode: SkeletonLayoutMode.list,
+                        label: 'Loading Invoices...',
+                      )
                     : sales.invoices.isEmpty
                         ? const Center(
                             child: Text('No sales records found for this period.',

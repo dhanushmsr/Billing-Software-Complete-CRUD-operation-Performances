@@ -8,6 +8,7 @@ import '../../domain/models/product.dart';
 import '../providers/app_state_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/saas_auth_provider.dart';
+import '../widgets/common/billing_skeleton_loader.dart';
 import '../widgets/common/product_image_avatar.dart';
 import 'excel_center_screen.dart';
 
@@ -865,7 +866,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 color: Colors.white,
                 clipBehavior: Clip.antiAlias,
                 child: catalog.isLoading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const BillingSkeletonLoader(
+                        mode: SkeletonLayoutMode.list,
+                        label: 'Loading Inventory...',
+                      )
                     : catalog.products.isEmpty
                         ? Center(
                             child: Column(
