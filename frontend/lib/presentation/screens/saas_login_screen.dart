@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../services/remember_me_storage.dart';
@@ -36,6 +37,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     _loadSavedCredentials();
   }
 
@@ -49,8 +51,28 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
     });
   }
 
+  bool _handleKeyEvent(KeyEvent event) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      // If an EditableText is focused, onFieldSubmitted handles it unless it's not a TextFormField
+      if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
+        return false;
+      }
+      final auth = context.read<SaasAuthProvider>();
+      if (!auth.isLoading) {
+        _handleSubmit();
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _bizNameCtrl.dispose();
@@ -420,6 +442,14 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                       TextFormField(
                         controller: _emailCtrl,
                         keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        onFieldSubmitted: (_) {
+                          if (_passwordCtrl.text.isNotEmpty && !authProvider.isLoading) {
+                            _handleSubmit();
+                          } else {
+                            FocusScope.of(context).nextFocus();
+                          }
+                        },
                         decoration: InputDecoration(
                           labelText: _isRegistering ? 'Email Address' : 'Email Address or Username',
                           prefixIcon: const Icon(Icons.person_outline_rounded),
@@ -439,6 +469,10 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                       TextFormField(
                         controller: _passwordCtrl,
                         obscureText: _obscurePassword,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) {
+                          if (!authProvider.isLoading) _handleSubmit();
+                        },
                         decoration: InputDecoration(
                           labelText: 'Password',
                           prefixIcon: const Icon(Icons.lock_outline_rounded),
