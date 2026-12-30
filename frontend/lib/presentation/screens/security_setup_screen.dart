@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/saas_auth_provider.dart';
+import 'saas_login_screen.dart';
+import 'standalone_main_shell.dart';
+import 'super_admin_screen.dart';
 
 /// Shown right after sign-in when the server requires (a) a password change (temporary or
 /// reset credentials) and/or (b) MFA enrollment (mandatory for Super Admin accounts).
-/// The app is unusable until these are done; the server enforces the same rule on every API call.
 class SecuritySetupScreen extends StatefulWidget {
   const SecuritySetupScreen({super.key});
 
@@ -49,10 +51,23 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
     }
   }
 
+  void _goToLogin() {
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const SaasLoginScreen()),
+      (route) => false,
+    );
+  }
+
   Future<void> _changePassword(SaasAuthProvider auth) => _run(() async {
         if (_newCtrl.text != _confirmCtrl.text) throw Exception('New passwords do not match');
         await auth.changePassword(_currentCtrl.text, _newCtrl.text);
-        // Provider clears the session; the app returns to the sign-in screen.
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Password updated! Please sign in with your new password.'), backgroundColor: Colors.green),
+          );
+          _goToLogin();
+        }
       });
 
   Future<void> _startMfa(SaasAuthProvider auth) => _run(() async {
@@ -75,7 +90,15 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Secure your account'),
-        actions: [TextButton(onPressed: () => auth.logout(), child: const Text('Sign out'))],
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await auth.logout();
+              _goToLogin();
+            },
+            child: const Text('Sign out'),
+          ),
+        ],
       ),
       body: Center(
         child: ConstrainedBox(
@@ -88,7 +111,14 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(_error!, style: const TextStyle(color: Colors.red)),
                 ),
-              if (needsPassword) ..._passwordStep(auth) else ..._mfaStep(auth),
+              if (!auth.isAuthenticated) ...[
+                const Text('Your session has ended.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: _goToLogin, child: const Text('Back to Sign In')),
+              ] else if (needsPassword)
+                ..._passwordStep(auth)
+              else
+                ..._mfaStep(auth),
             ],
           ),
         ),
@@ -131,8 +161,13 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
         ),
         const SizedBox(height: 12),
         FilledButton(
-          // The provider already cleared the "enrollment required" flag; the router moves on.
-          onPressed: () => setState(() => _recoveryCodes = null),
+          onPressed: () {
+            final isSuper = auth.currentUser?.role == 'SUPER_ADMIN';
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(builder: (_) => isSuper ? const SuperAdminScreen() : const StandaloneMainShell()),
+              (route) => false,
+            );
+          },
           child: const Text("I've saved them — continue"),
         ),
       ];
