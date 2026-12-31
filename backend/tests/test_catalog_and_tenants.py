@@ -143,7 +143,7 @@ async def test_tenant_profile_and_subscription_endpoints(client: AsyncClient):
     assert profile_res.status_code == 200
     prof = profile_res.json()
     assert prof["business_name"] == "Zenith Supermarket Chains"
-    assert prof["plan_id"] == "pro"
+    assert prof["plan_id"] == "basic"
 
     # 2. Update Profile
     update_profile = await client.put(
@@ -164,6 +164,6 @@ async def test_tenant_profile_and_subscription_endpoints(client: AsyncClient):
     sub_res = await client.get(f"{settings.API_V1_STR}/tenants/subscription", headers=headers)
     assert sub_res.status_code == 200
     sub_data = sub_res.json()
-    assert sub_data["plan_id"] == "pro"
-    assert sub_data["max_managers"] == 5
+    assert sub_data["plan_id"] == "basic"
+    assert sub_data["max_managers"] == 2
     assert sub_data["active_managers_count"] == 0

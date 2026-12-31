@@ -46,7 +46,6 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
     if (!mounted || saved == null) return;
     setState(() {
       _emailCtrl.text = saved['email'] ?? '';
-      _passwordCtrl.text = saved['password'] ?? '';
       _rememberMe = true;
     });
   }
@@ -279,7 +278,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
     }
     if (success) {
       if (_rememberMe) {
-        await saveRememberedCredentials(_emailCtrl.text.trim(), _passwordCtrl.text.trim());
+        await saveRememberedCredentials(_emailCtrl.text.trim());
       } else {
         await clearRememberedCredentials();
       }

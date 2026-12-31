@@ -266,9 +266,15 @@ async def register_vendor(
             detail="An account with this email already exists",
         )
 
-    plan = await db.plans.find_one({"plan_id": payload.plan_id})
-    if not plan:
-        payload.plan_id = "basic"
+    # V-12: Self-registration always starts on the default "basic" plan.
+    # Paid plan upgrades require verified payment or Super Admin action.
+    assigned_plan_id = "basic"
+    if not await db.plans.find_one({"plan_id": assigned_plan_id}):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Default subscription plan is unavailable",
+        )
+    payload.plan_id = assigned_plan_id
 
     tenant_id = f"tnt-{uuid.uuid4().hex[:12]}"
     user_id = f"usr-{uuid.uuid4().hex[:12]}"

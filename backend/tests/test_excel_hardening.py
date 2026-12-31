@@ -41,7 +41,11 @@ async def owner(client, mock_db, name="XL Shop", plan="pro"):
         "business_name": name, "email": f"o@{name.lower().replace(' ', '')}.example.com", "password": PW,
         "owner_name": "Owner One", "plan_id": plan})
     assert r.status_code == 201, r.text
-    return r.json()["tenant_id"], r.json()["access_token"]
+    tid = r.json()["tenant_id"]
+    if plan != "basic":
+        await mock_db.tenants.update_one({"tenant_id": tid}, {"$set": {"plan_id": plan}})
+        await mock_db.subscriptions.update_one({"tenant_id": tid}, {"$set": {"plan_id": plan}})
+    return tid, r.json()["access_token"]
 
 
 async def upload(client, tok, data, name="p.xlsx", **params):

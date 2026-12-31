@@ -1,5 +1,8 @@
 # Production Deployment Guide: Render (Backend) & Vercel (Frontend)
 
+> [!WARNING]
+> **Superseded for environment variables, authentication, and licensing.** Do not use deprecated variables (`RAZORPAY_KEY_ID`, `LICENSE_MASTER_SECRET`, `SUPER_ADMIN_PASSWORD`) or legacy default passwords listed below. Follow [DEPLOYMENT_RUNBOOK_PHASES_A-C.md](./DEPLOYMENT_RUNBOOK_PHASES_A-C.md) for current production setup.
+
 This guide provides exact, step-by-step instructions to deploy the **Universal Billing & Business Management Platform** to cloud production.
 
 ---

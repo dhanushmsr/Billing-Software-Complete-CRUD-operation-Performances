@@ -1,5 +1,8 @@
 # Production Deployment & Environment Guide
 
+> [!WARNING]
+> **Superseded for environment variables, authentication, and licensing.** Do not use deprecated variables (`RAZORPAY_KEY_ID`, `LICENSE_MASTER_SECRET`, `SUPER_ADMIN_PASSWORD`) or `ACCESS_TOKEN_EXPIRE_MINUTES=1440` listed below. Follow [DEPLOYMENT_RUNBOOK_PHASES_A-C.md](./DEPLOYMENT_RUNBOOK_PHASES_A-C.md) for current production setup.
+
 This document defines the configuration, environment variables, build commands, and deployment topology for production hosting on Render (FastAPI) and Vercel (Flutter Web).
 
 ---

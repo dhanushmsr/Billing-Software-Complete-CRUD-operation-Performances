@@ -63,9 +63,9 @@ class SaasAuthUser {
 class SaasAuthService {
   final IBusinessRepository _businessRepo;
   final ApiClient apiClient;
-  // Tokens live in memory only. They are never written to SQLite/IndexedDB/localStorage, so a
-  // copied or inspected local database cannot yield a usable credential. Trade-off: the user signs
-  // in again after the app is restarted (native secure-storage persistence is a planned follow-up).
+  // Tokens are never written to SQLite/IndexedDB/localStorage. On web, the active tab keeps
+  // its session in sessionStorage (cleared on logout and tab close) so page refreshes keep
+  // the user signed in. Native OS secure-storage / HttpOnly cookie migration is tracked separately.
   String? _inMemoryToken;
   String? _refreshToken;
   SaasAuthUser? _inMemoryUser;
