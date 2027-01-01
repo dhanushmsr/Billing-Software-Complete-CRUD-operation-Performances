@@ -24,7 +24,8 @@ app = Flask(__name__,
             template_folder=resource_path('templates'),
             static_folder=resource_path('static'))
 
-app.secret_key = "smart_bill_pro_ultra_enterprise_secure_key_2026"
+import secrets
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 
 # --- PERSISTENT DATABASE PATH LOGIC ---
 if getattr(sys, 'frozen', False):
@@ -43,8 +44,8 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 # --- SECURITY & SESSION CONFIG ---
 app.permanent_session_lifetime = timedelta(minutes=30)
 
-# !!! IMPORTANT: THIS IS YOUR SECRET KEY !!!
-SECRET_SALT = "ULTRA_SECURE_SMARTBILL_2026_PRO"
+# Supply LEGACY_LICENSE_SALT via environment when running the legacy Flask app.
+SECRET_SALT = os.environ.get("LEGACY_LICENSE_SALT", "")
 
 if not os.path.exists(app.config['UPLOAD_FOLDER']):
     os.makedirs(app.config['UPLOAD_FOLDER'])
@@ -196,14 +197,19 @@ def delete_product(id):
 # --- HIDDEN DEVELOPER KEY GENERATOR ROUTE ---
 @app.route('/generate_license/<string:pin>/<string:c_id>')
 def secret_keygen(pin, c_id):
-    if pin != "admin789": 
+    import hmac
+    from markupsafe import escape
+    configured_pin = os.environ.get("LEGACY_KEYGEN_PIN", "")
+    if not configured_pin or not SECRET_SALT or not hmac.compare_digest(pin, configured_pin):
         return "Access Denied", 403
     response_key = generate_expected_response(c_id)
+    safe_c_id = escape(c_id)
+    safe_key = escape(response_key)
     return f"""
     <div style="font-family:sans-serif; text-align:center; margin-top:100px;">
         <p style="color:gray; font-size:12px; font-weight:bold; text-transform:uppercase;">Developer Tool</p>
-        <h2>Activation Key for ID: {c_id}</h2>
-        <h1 style="color:#4f46e5; font-size:50px; border:3px dashed #4f46e5; display:inline-block; padding:20px; border-radius:20px;">{response_key}</h1>
+        <h2>Activation Key for ID: {safe_c_id}</h2>
+        <h1 style="color:#4f46e5; font-size:50px; border:3px dashed #4f46e5; display:inline-block; padding:20px; border-radius:20px;">{safe_key}</h1>
         <p><a href="/setup">Back to Setup</a></p>
     </div>
     """

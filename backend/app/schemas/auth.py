@@ -77,6 +77,17 @@ class RegisterVendorRequest(BaseModel):
     plan_id: Optional[str] = "basic"
 
 
+class PendingRegistrationResponse(BaseModel):
+    status: str = "PENDING_APPROVAL"
+    requires_approval: bool = True
+    message: str
+    tenant_id: str
+    user_id: str
+    email: str
+    business_name: str
+    plan_id: str = "basic"
+
+
 class OfflineDownloadRequest(BaseModel):
     business_name: str = Field(..., min_length=2, max_length=120)
     email: str = Field(..., min_length=3)

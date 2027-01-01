@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 from tests.conftest import TEST_ADMIN_EMAIL, TEST_ADMIN_PASSWORD
 import hmac
 import hashlib
@@ -37,17 +38,14 @@ async def test_server_side_logout_token_revocation(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_underpayment_attack_prevention(client: AsyncClient, mock_db):
     # 1. Register vendor and create an invoice for ₹1,000.00 (100,000 cents)
-    reg_res = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Security Test Store",
-            "email": "owner@sectest.com",
-            "password": "Password123!",
-            "owner_name": "Sec Officer",
-        },
-    )
-    headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
-    await setup_gateway(client, reg_res.json()["access_token"])
+    vendor_data = await register_approved_vendor(client, mock_db, {
+        "business_name": "Security Test Store",
+        "email": "owner@sectest.com",
+        "password": "Password123!",
+        "owner_name": "Sec Officer",
+    })
+    headers = {"Authorization": f"Bearer {vendor_data['access_token']}"}
+    await setup_gateway(client, vendor_data["access_token"])
 
     inv_res = await client.post(
         f"{settings.API_V1_STR}/billing/invoices",
@@ -115,10 +113,10 @@ async def test_underpayment_attack_prevention(client: AsyncClient, mock_db):
 
 
 @pytest.mark.asyncio
-async def test_webhook_replay_attack_prevention(client: AsyncClient):
-    reg = await client.post(f"{settings.API_V1_STR}/auth/register-vendor", json={
+async def test_webhook_replay_attack_prevention(client: AsyncClient, mock_db):
+    vendor_data = await register_approved_vendor(client, mock_db, {
         "business_name": "Replay Store", "email": "owner@replay.example.com", "password": "Password123!", "owner_name": "Replay Owner"})
-    gw = await setup_gateway(client, reg.json()["access_token"])
+    gw = await setup_gateway(client, vendor_data["access_token"])
     # 1. Prepare webhook payload
     webhook_event = {
         "id": "evt_replay_test_12345",

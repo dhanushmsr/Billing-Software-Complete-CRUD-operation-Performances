@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 """Per-business payment gateways: the platform holds no keys; each business has its own, encrypted."""
 import hashlib
 import hmac
@@ -23,10 +24,13 @@ def sig(secret, raw):
 
 
 async def owner(client, name):
-    r = await client.post(f"{API}/auth/register-vendor", json={
+    from app.db.mongodb import get_database
+    from app.main import app
+    database = app.dependency_overrides[get_database]()
+    d = await register_approved_vendor(client, database, {
         "business_name": name, "email": f"o@{name.lower().replace(' ', '')}.example.com", "password": PW,
-        "owner_name": "Owner One", "plan_id": "pro"})
-    return r.json()["tenant_id"], r.json()["access_token"]
+        "owner_name": "Owner One", "plan_id": "pro"}, plan="pro")
+    return d["tenant_id"], d["access_token"]
 
 
 async def pending_invoice_with_order(client, tok, secret_gw):

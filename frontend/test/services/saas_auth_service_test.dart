@@ -135,6 +135,44 @@ void main() {
       expect(await svc.getStoredToken(), 'acc2');
     });
 
+    test('vendor registration requiring approval throws PendingRegistrationException with no token', () async {
+      final svc = build((r) async {
+        if (r.url.path.endsWith('/auth/register-vendor')) {
+          return json(201, {
+            'status': 'PENDING_APPROVAL',
+            'requires_approval': true,
+            'message': 'Pending Super Admin approval',
+            'tenant_id': 'tnt-123',
+            'user_id': 'usr-123',
+            'email': 'new@shop.com',
+            'business_name': 'New Shop',
+            'plan_id': 'basic',
+          });
+        }
+        if (r.url.path.endsWith('/super-admin/vendors/tnt-123/approve')) {
+          return json(200, {'tenant_id': 'tnt-123', 'status': 'ACTIVE'});
+        }
+        if (r.url.path.endsWith('/super-admin/vendors/tnt-123/reject')) {
+          expect(jsonDecode(r.body)['reason'], 'Incomplete details');
+          return json(200, {'tenant_id': 'tnt-123', 'status': 'REJECTED'});
+        }
+        return json(404, {'detail': 'unexpected'});
+      });
+
+      await expectLater(
+        svc.registerVendor(
+          businessName: 'New Shop',
+          email: 'new@shop.com',
+          password: 'StrongPassword#2027!',
+          ownerName: 'Owner',
+        ),
+        throwsA(isA<PendingRegistrationException>()),
+      );
+      expect(await svc.getStoredToken(), isNull);
+      expect((await svc.approveVendor('tnt-123'))['status'], 'ACTIVE');
+      expect((await svc.rejectVendor('tnt-123', reason: 'Incomplete details'))['status'], 'REJECTED');
+    });
+
     test('a 401 triggers one refresh rotation and a single retry', () async {
       var profileCalls = 0;
       final svc = build((r) async {

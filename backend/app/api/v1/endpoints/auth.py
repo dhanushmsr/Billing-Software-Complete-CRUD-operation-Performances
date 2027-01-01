@@ -32,6 +32,7 @@ from app.schemas.auth import (
     LoginRequest,
     TokenResponse,
     RegisterVendorRequest,
+    PendingRegistrationResponse,
     OfflineDownloadRequest,
     ChangePasswordRequest,
     MfaChallengeResponse,
@@ -193,11 +194,26 @@ async def login(
             detail="Account is deactivated. Please contact your administrator.",
         )
 
-    # If tenant user, verify tenant is active
+    # If tenant user, verify tenant is active (only revealed after password check to avoid enumeration)
     tenant_id = user.get("tenant_id")
     if tenant_id:
         tenant = await db.tenants.find_one({"tenant_id": tenant_id})
         if not tenant or tenant.get("status") != "ACTIVE":
+            tenant_status = (tenant.get("status") if tenant else "UNKNOWN")
+            if tenant_status == "PENDING_APPROVAL":
+                await _audit(db, "LOGIN_DENIED_PENDING_APPROVAL", user["user_id"], tenant_id, "denied")
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Your business account is pending Super Admin approval. You will be able to sign in once approved.",
+                )
+            if tenant_status == "REJECTED":
+                await _audit(db, "LOGIN_DENIED_REJECTED", user["user_id"], tenant_id, "denied")
+                reason = (tenant.get("rejection_reason") or "").strip() if tenant else ""
+                detail = "Your business registration was rejected by the Super Admin."
+                if reason:
+                    detail += f" Reason: {reason}"
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+            await _audit(db, "LOGIN_DENIED_TENANT_INACTIVE", user["user_id"], tenant_id, "denied")
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Your business organization is suspended or deactivated.",
@@ -243,7 +259,7 @@ async def change_password(
     return {"success": True, "message": "Password changed. Please log in again."}
 
 
-@router.post("/register-vendor", response_model=TokenResponse, status_code=status.HTTP_201_CREATED,
+@router.post("/register-vendor", response_model=PendingRegistrationResponse, status_code=status.HTTP_201_CREATED,
              dependencies=[Depends(rate_limit("register", 10, 3600))])
 async def register_vendor(
     payload: RegisterVendorRequest,
@@ -251,12 +267,12 @@ async def register_vendor(
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     """
-    Onboards a new Vendor business:
-    1. Verifies plan exists.
-    2. Generates tenant record with unique tenant_id.
-    3. Creates VENDOR_OWNER user account.
-    4. Initializes main branch.
-    5. Returns JWT access token.
+    Onboards a new Vendor business pending Super Admin approval:
+    1. Rejects weak/breached passwords and duplicate emails.
+    2. Creates tenant record with status PENDING_APPROVAL on default basic plan.
+    3. Creates VENDOR_OWNER user account (login blocked until Super Admin approves).
+    4. Initializes main branch and PENDING_APPROVAL subscription.
+    5. Returns pending-approval confirmation (no access/refresh tokens issued).
     """
     await _reject_weak_password(payload.password)
     existing_user = await db.users.find_one({"email": payload.email.lower()})
@@ -266,15 +282,21 @@ async def register_vendor(
             detail="An account with this email already exists",
         )
 
-    plan = await db.plans.find_one({"plan_id": payload.plan_id})
-    if not plan:
-        payload.plan_id = "basic"
+    # V-12: Self-registration always starts on the default "basic" plan.
+    # Paid plan upgrades require verified payment or Super Admin action.
+    assigned_plan_id = "basic"
+    if not await db.plans.find_one({"plan_id": assigned_plan_id}):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Default subscription plan is unavailable",
+        )
+    payload.plan_id = assigned_plan_id
 
     tenant_id = f"tnt-{uuid.uuid4().hex[:12]}"
     user_id = f"usr-{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc)
 
-    # Create Tenant Document
+    # Create Tenant Document (blocked until Super Admin approves)
     tenant_doc = {
         "tenant_id": tenant_id,
         "business_name": payload.business_name,
@@ -285,7 +307,7 @@ async def register_vendor(
         "industry_type": payload.industry_type or "general",
         "currency_code": "INR",
         "currency_symbol": "₹",
-        "status": "ACTIVE",
+        "status": "PENDING_APPROVAL",
         "plan_id": payload.plan_id,
         "branches": [
             {
@@ -309,7 +331,7 @@ async def register_vendor(
         "full_name": payload.owner_name,
         "hashed_password": hash_password(payload.password),
         "role": "VENDOR_OWNER",
-        "permissions": ["*"],  # Full owner authority
+        "permissions": ["*"],  # Full owner authority once tenant is approved
         "branch_ids": [tenant_doc["branches"][0]["branch_id"]],
         "is_active": True,
         "created_at": now,
@@ -317,12 +339,12 @@ async def register_vendor(
     }
     await db.users.insert_one(owner_user)
 
-    # Initialize Subscription Record
+    # Initialize Subscription Record (pending approval)
     sub_doc = {
         "subscription_id": f"sub-{uuid.uuid4().hex[:12]}",
         "tenant_id": tenant_id,
         "plan_id": payload.plan_id,
-        "status": "ACTIVE",
+        "status": "PENDING_APPROVAL",
         "current_period_start": now,
         "auto_renew": True,
         "created_at": now,
@@ -330,7 +352,25 @@ async def register_vendor(
     }
     await db.subscriptions.insert_one(sub_doc)
 
-    return await _start_session_response(db, owner_user, request)
+    await _audit(
+        db,
+        "VENDOR_REGISTRATION_PENDING_APPROVAL",
+        user_id,
+        tenant_id,
+        "pending",
+        f"New vendor '{payload.business_name}' awaiting Super Admin approval",
+    )
+
+    return PendingRegistrationResponse(
+        status="PENDING_APPROVAL",
+        requires_approval=True,
+        message="Registration submitted. Your account is pending Super Admin approval before you can sign in.",
+        tenant_id=tenant_id,
+        user_id=user_id,
+        email=payload.email.lower(),
+        business_name=payload.business_name,
+        plan_id=payload.plan_id,
+    )
 
 
 @router.get("/me")
@@ -659,6 +699,13 @@ async def mfa_login(payload: MfaLoginRequest, request: Request, db: AsyncIOMotor
             raise invalid
         await db.users.update_one({"user_id": uid}, {"$set": {"mfa_failed_count": 0}})
         await _audit(db, "MFA_RECOVERY_CODE_USED", uid, user.get("tenant_id"), "success")
+    if user.get("tenant_id"):
+        tenant = await db.tenants.find_one({"tenant_id": user["tenant_id"]})
+        if not tenant or tenant.get("status") != "ACTIVE":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your business organization is not active or is awaiting Super Admin approval.",
+            )
     return await _start_session_response(db, user, request)
 
 

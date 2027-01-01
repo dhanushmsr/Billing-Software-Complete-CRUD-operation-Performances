@@ -13,6 +13,22 @@ class MfaRequiredException implements Exception {
   String toString() => 'Multi-factor verification required';
 }
 
+/// Thrown by [SaasAuthService.registerVendor] when registration succeeded and awaits Super Admin approval.
+class PendingRegistrationException implements Exception {
+  final String message;
+  final String tenantId;
+  final String email;
+  final String businessName;
+  PendingRegistrationException({
+    required this.message,
+    required this.tenantId,
+    required this.email,
+    required this.businessName,
+  });
+  @override
+  String toString() => message;
+}
+
 class SaasAuthUser {
   final String userId;
   final String email;
@@ -63,9 +79,9 @@ class SaasAuthUser {
 class SaasAuthService {
   final IBusinessRepository _businessRepo;
   final ApiClient apiClient;
-  // Tokens live in memory only. They are never written to SQLite/IndexedDB/localStorage, so a
-  // copied or inspected local database cannot yield a usable credential. Trade-off: the user signs
-  // in again after the app is restarted (native secure-storage persistence is a planned follow-up).
+  // Tokens are never written to SQLite/IndexedDB/localStorage. On web, the active tab keeps
+  // its session in sessionStorage (cleared on logout and tab close) so page refreshes keep
+  // the user signed in. Native OS secure-storage / HttpOnly cookie migration is tracked separately.
   String? _inMemoryToken;
   String? _refreshToken;
   SaasAuthUser? _inMemoryUser;
@@ -250,6 +266,18 @@ class SaasAuthService {
       throw Exception('Invalid registration response from server');
     }
 
+    if (response['requires_approval'] == true ||
+        response['status']?.toString().toUpperCase() == 'PENDING_APPROVAL' ||
+        response['access_token'] == null) {
+      throw PendingRegistrationException(
+        message: response['message']?.toString() ??
+            'Registration submitted. Your account is pending Super Admin approval before you can sign in.',
+        tenantId: response['tenant_id']?.toString() ?? '',
+        email: response['email']?.toString() ?? email.trim(),
+        businessName: response['business_name']?.toString() ?? businessName.trim(),
+      );
+    }
+
     return _applySession(response);
   }
 
@@ -429,6 +457,19 @@ class SaasAuthService {
 
   Future<void> updateVendorStatus(String tenantId, String newStatus) async {
     await apiClient.put('/super-admin/vendors/$tenantId/status?new_status=$newStatus');
+  }
+
+  Future<Map<String, dynamic>> approveVendor(String tenantId) async {
+    final res = await apiClient.post('/super-admin/vendors/$tenantId/approve');
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<Map<String, dynamic>> rejectVendor(String tenantId, {String reason = ''}) async {
+    final res = await apiClient.post(
+      '/super-admin/vendors/$tenantId/reject',
+      body: {'reason': reason.trim()},
+    );
+    return Map<String, dynamic>.from(res as Map);
   }
 
   Future<Map<String, dynamic>> updateVendorProfile(String tenantId, Map<String, dynamic> data) async {

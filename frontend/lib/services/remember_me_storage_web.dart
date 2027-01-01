@@ -10,18 +10,25 @@ Future<Map<String, String>?> loadRememberedCredentials() async {
     final decoded = jsonDecode(utf8.decode(base64Decode(raw)));
     if (decoded is Map) {
       final email = decoded['email']?.toString() ?? '';
-      final password = decoded['password']?.toString() ?? '';
+      if (decoded.containsKey('password')) {
+        // Scrub any password written by older builds immediately.
+        if (email.isNotEmpty) {
+          await saveRememberedCredentials(email);
+        } else {
+          await clearRememberedCredentials();
+        }
+      }
       if (email.isNotEmpty) {
-        return {'email': email, 'password': password};
+        return {'email': email};
       }
     }
   } catch (_) {}
   return null;
 }
 
-Future<void> saveRememberedCredentials(String email, String password) async {
+Future<void> saveRememberedCredentials(String email) async {
   try {
-    final encoded = base64Encode(utf8.encode(jsonEncode({'email': email, 'password': password})));
+    final encoded = base64Encode(utf8.encode(jsonEncode({'email': email})));
     web.window.localStorage.setItem(_kRememberKey, encoded);
   } catch (_) {}
 }

@@ -64,111 +64,44 @@ std::wstring GetMachineFingerprint() {
     return ss.str();
 }
 
-// Computes SHA-256 derived product key checksum
-std::string ComputeMachineKeyHash(const std::string& normalizedMachineId) {
-    std::string salt = "UNIVERSAL_BILLING_ENTERPRISE_KEY_SALT_2026";
-    std::string combined = normalizedMachineId + ":" + salt;
-    HCRYPTPROV hProv = 0;
-    HCRYPTHASH hHash = 0;
-    std::string hexStr = "";
+// Include self-contained Ed25519 (RFC 8032) verifier. Public key is supplied at compile time:
+//   -DLICENSE_PUBLIC_KEY_ID=\"lic-key-1\" -DLICENSE_PUBLIC_KEY_B64=\"<base64url 32-byte key>\"
+// Fails closed when no trusted public key is compiled in.
+#include "windows_license_verifier.hpp"
 
-    if (CryptAcquireContext(&hProv, NULL, NULL, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) {
-        if (CryptCreateHash(hProv, CALG_SHA_256, 0, 0, &hHash)) {
-            CryptHashData(hHash, (const BYTE*)combined.c_str(), (DWORD)combined.length(), 0);
-            BYTE hash[32];
-            DWORD hashLen = 32;
-            if (CryptGetHashParam(hHash, HP_HASHVAL, hash, &hashLen, 0)) {
-                std::stringstream ss;
-                ss << std::hex << std::uppercase << std::setfill('0');
-                for (DWORD i = 0; i < hashLen; i++) {
-                    ss << std::setw(2) << (int)hash[i];
-                }
-                hexStr = ss.str();
-            }
-            CryptDestroyHash(hHash);
-        }
-        CryptReleaseContext(hProv, 0);
-    }
-    return hexStr;
-}
+#ifndef LICENSE_PUBLIC_KEY_ID
+#define LICENSE_PUBLIC_KEY_ID ""
+#endif
 
-// Decodes base64url string
-std::string Base64UrlDecode(const std::string& input) {
-    std::string b64 = input;
-    for (char& c : b64) {
-        if (c == '-') c = '+';
-        else if (c == '_') c = '/';
-    }
-    while (b64.size() % 4 != 0) {
-        b64.push_back('=');
-    }
-    DWORD outLen = 0;
-    if (!CryptStringToBinaryA(b64.c_str(), (DWORD)b64.length(), CRYPT_STRING_BASE64, NULL, &outLen, NULL, NULL)) {
-        return "";
-    }
-    std::string out(outLen, '\0');
-    if (!CryptStringToBinaryA(b64.c_str(), (DWORD)b64.length(), CRYPT_STRING_BASE64, (BYTE*)&out[0], &outLen, NULL, NULL)) {
-        return "";
-    }
-    return out;
-}
+#ifndef LICENSE_PUBLIC_KEY_B64
+#define LICENSE_PUBLIC_KEY_B64 ""
+#endif
 
-// Validates license key against the local machine's fingerprint
+// Validates an SBL2 Ed25519-signed license token against the local machine's fingerprint.
 bool ValidateLicenseKey(const std::wstring& rawKeyW, const std::wstring& machineIdW) {
     if (rawKeyW.empty()) return false;
 
-    // Convert to narrow string
     std::string key;
     for (wchar_t c : rawKeyW) {
-        if (c != L'\r' && c != L'\n' && c != L' ') {
+        if (c != L'\r' && c != L'\n' && c != L' ' && c != L'\t') {
             key.push_back((char)c);
         }
     }
     if (key.empty()) return false;
 
-    std::string normalizedMch = NormalizeMachineId(machineIdW);
-
-    // Format 1: SBL2 token format (SBL2.<payload_b64>.<sig_b64>)
-    if (key.rfind("SBL2.", 0) == 0) {
-        size_t firstDot = key.find('.');
-        size_t secondDot = key.find('.', firstDot + 1);
-        if (firstDot != std::string::npos && secondDot != std::string::npos) {
-            std::string payloadB64 = key.substr(firstDot + 1, secondDot - firstDot - 1);
-            std::string payloadJson = Base64UrlDecode(payloadB64);
-            if (!payloadJson.empty()) {
-                // Verify the token payload binds to this machine
-                if (payloadJson.find(normalizedMch) != std::string::npos) {
-                    return true;
-                }
-            }
-        }
+    std::string machineId;
+    for (wchar_t c : machineIdW) {
+        machineId.push_back((char)c);
     }
 
-    // Format 2: Formatted product key derived from machine hash (UBILL-XXXX-YYYY-ZZZZ-WWWW or SBILL-...)
-    std::string expectedHash = ComputeMachineKeyHash(normalizedMch);
-    if (!expectedHash.empty()) {
-        std::string p1 = expectedHash.substr(0, 4);
-        std::string p2 = expectedHash.substr(4, 4);
-        std::string p3 = expectedHash.substr(8, 4);
-        std::string p4 = expectedHash.substr(12, 4);
-
-        std::string formatted1 = "UBILL-" + p1 + "-" + p2 + "-" + p3 + "-" + p4;
-        std::string formatted2 = "SBILL-" + p1 + "-" + p2 + "-" + p3 + "-" + p4;
-
-        std::string cleanKey = key;
-        for (char& c : cleanKey) c = (char)toupper(c);
-
-        if (cleanKey == formatted1 || cleanKey == formatted2) {
-            return true;
-        }
-
-        // Also check raw hash chunk match
-        if (cleanKey.find(p1 + p2 + p3) != std::string::npos) {
-            return true;
-        }
-    }
-
-    return false;
+    int64_t nowUnix = static_cast<int64_t>(std::time(nullptr));
+    return ub_license::verify_sbl2_token(
+        key,
+        machineId,
+        LICENSE_PUBLIC_KEY_ID,
+        LICENSE_PUBLIC_KEY_B64,
+        nowUnix
+    );
 }
 
 // Retrieves license file path in %LOCALAPPDATA%\UniversalBilling\license.dat

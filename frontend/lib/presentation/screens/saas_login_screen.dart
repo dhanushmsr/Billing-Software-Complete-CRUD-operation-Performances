@@ -46,7 +46,6 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
     if (!mounted || saved == null) return;
     setState(() {
       _emailCtrl.text = saved['email'] ?? '';
-      _passwordCtrl.text = saved['password'] ?? '';
       _rememberMe = true;
     });
   }
@@ -277,9 +276,41 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
       if (!mounted) return;
       if (!success && !authProvider.awaitingMfa && authProvider.errorMessage == null) return; // cancelled
     }
+    if (!success && authProvider.registrationPendingApproval) {
+      final pendingMsg = authProvider.pendingApprovalMessage ??
+          'Your registration has been submitted and is pending Super Admin approval before you can sign in.';
+      authProvider.clearPendingApproval();
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.hourglass_top_rounded, color: Color(0xFFD97706)),
+              SizedBox(width: 10),
+              Expanded(child: Text('Approval Pending')),
+            ],
+          ),
+          content: Text(pendingMsg),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Back to Sign In'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          _isRegistering = false;
+          _passwordCtrl.clear();
+        });
+      }
+      return;
+    }
     if (success) {
       if (_rememberMe) {
-        await saveRememberedCredentials(_emailCtrl.text.trim(), _passwordCtrl.text.trim());
+        await saveRememberedCredentials(_emailCtrl.text.trim());
       } else {
         await clearRememberedCredentials();
       }

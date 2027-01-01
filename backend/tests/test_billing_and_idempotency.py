@@ -1,21 +1,19 @@
+from tests.conftest import register_approved_vendor
 import pytest
 from httpx import AsyncClient
 from app.core.config import settings
 
 
 @pytest.mark.asyncio
-async def test_billing_checkout_stock_audit_idempotency_and_controlled_return(client: AsyncClient):
+async def test_billing_checkout_stock_audit_idempotency_and_controlled_return(client: AsyncClient, mock_db):
     # 1. Register vendor
-    reg_res = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Mega Electronics",
-            "email": "owner@electronics.com",
-            "password": "Password123!",
-            "owner_name": "Alex Tech",
-        },
-    )
-    headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
+    vendor_data = await register_approved_vendor(client, mock_db, {
+        "business_name": "Mega Electronics",
+        "email": "owner@electronics.com",
+        "password": "Password123!",
+        "owner_name": "Alex Tech",
+    })
+    headers = {"Authorization": f"Bearer {vendor_data['access_token']}"}
 
     # 2. Create product with initial stock 50
     prod_res = await client.post(

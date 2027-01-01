@@ -356,6 +356,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   Widget _buildOverviewSection() {
     final activeVendors = _vendors.where((v) => v['status'] == 'ACTIVE').length;
     final trialVendors = _vendors.where((v) => v['status'] == 'TRIAL').length;
+    final pendingVendors = _vendors.where((v) => (v['status'] ?? '').toString().toUpperCase() == 'PENDING_APPROVAL').length;
     final totalLicenses = _licenses.length;
     final mrr = _analytics?['monthly_recurring_revenue'] ?? (_plans.isNotEmpty ? 1999.0 : 0.0);
 
@@ -367,6 +368,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           subtitle: 'Real-time database analytics, active tenant subscription metrics, and license distribution',
         ),
         const SizedBox(height: 20),
+        if (pendingVendors > 0) ...[
+          _buildPendingApprovalBanner(pendingVendors),
+          const SizedBox(height: 16),
+        ],
 
         // KPI Metric Cards Grid
         LayoutBuilder(
@@ -558,8 +563,10 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                   underline: const SizedBox.shrink(),
                   items: const [
                     DropdownMenuItem(value: 'ALL', child: Text('All Statuses')),
+                    DropdownMenuItem(value: 'PENDING_APPROVAL', child: Text('Pending Approval')),
                     DropdownMenuItem(value: 'ACTIVE', child: Text('Active Only')),
                     DropdownMenuItem(value: 'TRIAL', child: Text('Trial Only')),
+                    DropdownMenuItem(value: 'REJECTED', child: Text('Rejected Only')),
                     DropdownMenuItem(value: 'SUSPENDED', child: Text('Suspended Only')),
                   ],
                   onChanged: (val) {
@@ -626,17 +633,24 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         DataColumn(label: Text('ACTIONS', style: AppTypography.caption)),
                       ],
                       rows: filtered.map((v) {
-                        final isSuspended = v['status'] == 'SUSPENDED';
+                        final vendorStatus = (v['status'] ?? 'ACTIVE').toString().toUpperCase();
+                        final isSuspended = vendorStatus == 'SUSPENDED';
+                        final isPending = vendorStatus == 'PENDING_APPROVAL';
+                        final isRejected = vendorStatus == 'REJECTED';
                         return DataRow(cells: [
                           DataCell(
                             Row(
                               children: [
                                 CircleAvatar(
                                   radius: 14,
-                                  backgroundColor: AppColors.primaryLight,
+                                  backgroundColor: isPending ? AppColors.warningLight : AppColors.primaryLight,
                                   child: Text(
                                     (v['business_name'] ?? 'V')[0].toUpperCase(),
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: isPending ? AppColors.warning : AppColors.primary,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -657,11 +671,26 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                             ),
                           ),
                           DataCell(StatusBadge(status: v['plan_id'] ?? 'basic')),
-                          DataCell(StatusBadge(status: v['status'] ?? 'ACTIVE')),
+                          DataCell(StatusBadge(
+                            status: vendorStatus,
+                            label: isPending ? 'PENDING APPROVAL' : null,
+                          )),
                           DataCell(
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (isPending || isRejected)
+                                  IconButton(
+                                    icon: const Icon(Icons.check_circle_rounded, size: 19, color: AppColors.success),
+                                    tooltip: 'Approve Vendor Access',
+                                    onPressed: () => _approveVendor(context, v),
+                                  ),
+                                if (isPending)
+                                  IconButton(
+                                    icon: const Icon(Icons.cancel_rounded, size: 19, color: AppColors.danger),
+                                    tooltip: 'Reject Registration',
+                                    onPressed: () => _rejectVendor(context, v),
+                                  ),
                                 IconButton(
                                   icon: const Icon(Icons.info_outline_rounded, size: 18, color: AppColors.primary),
                                   tooltip: 'Inspect Details',
@@ -688,15 +717,16 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                                     _loadTenantOverrides(v['tenant_id']);
                                   },
                                 ),
-                                IconButton(
-                                  icon: Icon(
-                                    isSuspended ? Icons.play_arrow_rounded : Icons.pause_circle_outline_rounded,
-                                    size: 18,
-                                    color: isSuspended ? AppColors.success : AppColors.danger,
+                                if (!isPending)
+                                  IconButton(
+                                    icon: Icon(
+                                      isSuspended ? Icons.play_arrow_rounded : Icons.pause_circle_outline_rounded,
+                                      size: 18,
+                                      color: isSuspended ? AppColors.success : AppColors.danger,
+                                    ),
+                                    tooltip: isSuspended ? 'Reactivate Vendor' : 'Suspend Vendor Access',
+                                    onPressed: () => _toggleVendorStatus(context, v),
                                   ),
-                                  tooltip: isSuspended ? 'Reactivate Vendor' : 'Suspend Vendor Access',
-                                  onPressed: () => _toggleVendorStatus(context, v),
-                                ),
                               ],
                             ),
                           ),
@@ -923,11 +953,13 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            initialValue: ['ACTIVE', 'TRIAL', 'INACTIVE', 'SUSPENDED'].contains(selectedStatus) ? selectedStatus : 'ACTIVE',
+                            initialValue: ['ACTIVE', 'PENDING_APPROVAL', 'TRIAL', 'REJECTED', 'INACTIVE', 'SUSPENDED'].contains(selectedStatus) ? selectedStatus : 'ACTIVE',
                             decoration: const InputDecoration(labelText: 'Account Status', isDense: true),
                             items: const [
+                              DropdownMenuItem(value: 'PENDING_APPROVAL', child: Text('PENDING_APPROVAL')),
                               DropdownMenuItem(value: 'ACTIVE', child: Text('ACTIVE')),
                               DropdownMenuItem(value: 'TRIAL', child: Text('TRIAL')),
+                              DropdownMenuItem(value: 'REJECTED', child: Text('REJECTED')),
                               DropdownMenuItem(value: 'INACTIVE', child: Text('INACTIVE')),
                               DropdownMenuItem(value: 'SUSPENDED', child: Text('SUSPENDED')),
                             ],
@@ -1606,6 +1638,150 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildPendingApprovalBanner(int pendingCount) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: AppColors.warningLight,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.warningBorder),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.hourglass_top_rounded, color: AppColors.warning, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              '$pendingCount new vendor registration${pendingCount == 1 ? '' : 's'} waiting for Super Admin approval.',
+              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.slate900),
+            ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.warning),
+            onPressed: () {
+              setState(() {
+                _activeSection = 'vendors';
+                _vendorStatusFilter = 'PENDING_APPROVAL';
+              });
+            },
+            icon: const Icon(Icons.fact_check_outlined, size: 16),
+            label: Text('Review Pending ($pendingCount)'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _approveVendor(BuildContext context, Map<String, dynamic> v) async {
+    final tenantId = v['tenant_id'];
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Approve ${v["business_name"]}?'),
+        content: const Text(
+          'Approving this business activates their account and allows the owner and staff to sign in immediately.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.check_circle_rounded, size: 16),
+            label: const Text('Approve Account'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true && mounted) {
+      setState(() => _isLoading = true);
+      try {
+        await context.read<SaasAuthService>().approveVendor(tenantId);
+        await _loadAllData();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${v["business_name"]} approved and activated'),
+              backgroundColor: AppColors.success,
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _isLoading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.danger),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _rejectVendor(BuildContext context, Map<String, dynamic> v) async {
+    final tenantId = v['tenant_id'];
+    final reasonCtrl = TextEditingController();
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Reject ${v["business_name"]}?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('This vendor will be blocked from logging into the platform.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Reason (Optional)',
+                hintText: 'Shown to the registrant when they try to sign in',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.cancel_rounded, size: 16),
+            label: const Text('Reject Registration'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+
+    if (confirm == true && mounted) {
+      setState(() => _isLoading = true);
+      try {
+        await context.read<SaasAuthService>().rejectVendor(tenantId, reason: reason);
+        await _loadAllData();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${v["business_name"]} registration rejected'),
+              backgroundColor: AppColors.slate900,
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _isLoading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.danger),
+          );
+        }
+      }
+    }
   }
 
   Future<void> _toggleVendorStatus(BuildContext context, Map<String, dynamic> v) async {

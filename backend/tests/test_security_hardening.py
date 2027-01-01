@@ -284,3 +284,23 @@ async def test_license_endpoint_fails_closed_without_key_and_issues_with_one(cli
     r = await client.post(f"{API}/super-admin/licenses/generate", headers=h, json=body)
     assert r.status_code == 201
     assert LicenseService.verify_token(r.json()["license_key"], {settings.LICENSE_SIGNING_KEY_ID: kp["public_key"]})
+
+
+@pytest.mark.asyncio
+async def test_register_vendor_forces_basic_plan_regardless_of_request(client, mock_db):
+    r = await client.post(f"{API}/auth/register-vendor", json={
+        "business_name": "Self Upgrade Attempt",
+        "email": "escalate@example.com",
+        "password": "StrongPassword#2026!",
+        "owner_name": "Test Owner",
+        "plan_id": "pro_max",
+    })
+    assert r.status_code == 201
+    tenant_id = r.json()["tenant_id"]
+    tenant = await mock_db.tenants.find_one({"tenant_id": tenant_id})
+    sub = await mock_db.subscriptions.find_one({"tenant_id": tenant_id})
+    assert tenant["plan_id"] == "basic"
+    assert sub["plan_id"] == "basic"
+    assert tenant["status"] == "PENDING_APPROVAL"
+    assert sub["status"] == "PENDING_APPROVAL"
+    assert "access_token" not in r.json()

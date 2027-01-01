@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 """Catalog stock/privacy, tenant settings/branches, and invoice-template schema validation."""
 import asyncio
 
@@ -13,11 +14,13 @@ def H(t):
     return {"Authorization": f"Bearer {t}"}
 
 
-async def owner(client, name="Cat Shop", plan="pro"):
-    r = await client.post(f"{API}/auth/register-vendor", json={
+async def owner(client, name="Cat Shop", plan="pro", db=None):
+    from app.db.mongodb import get_database
+    from app.main import app
+    database = db if db is not None else app.dependency_overrides[get_database]()
+    d = await register_approved_vendor(client, database, {
         "business_name": name, "email": f"o@{name.lower().replace(' ', '')}.example.com", "password": PW,
-        "owner_name": "Owner One", "plan_id": plan})
-    d = r.json()
+        "owner_name": "Owner One", "plan_id": plan}, plan=plan)
     return d["tenant_id"], d["access_token"]
 
 
@@ -78,7 +81,7 @@ async def test_cost_hidden_from_cashier_barcodes_unique_stock_not_editable_via_u
 
 @pytest.mark.asyncio
 async def test_product_limit_search_regex_and_paging_caps(client, mock_db):
-    tid, tok = await owner(client)
+    tid, tok = await owner(client, db=mock_db)
     await mock_db.plans.update_one({"plan_id": "pro"}, {"$set": {"max_products": 2}})
     await product(client, tok, "L1")
     await product(client, tok, "L2")
@@ -114,7 +117,7 @@ async def test_settings_are_validated_whitelisted_and_merged(client, mock_db):
 
 @pytest.mark.asyncio
 async def test_branch_plan_limit_and_profile_validation(client, mock_db):
-    tid, tok = await owner(client, "Branchy", plan="pro")  # pro: 3 branches, 1 already exists
+    tid, tok = await owner(client, "Branchy", plan="pro", db=mock_db)  # pro: 3 branches, 1 already exists
     for i in range(2):
         assert (await client.post(f"{API}/tenants/branches", headers=H(tok), params={"branch_name": f"B{i}"})).status_code == 201
     r = await client.post(f"{API}/tenants/branches", headers=H(tok), params={"branch_name": "B-extra"})
@@ -131,7 +134,7 @@ async def test_branch_plan_limit_and_profile_validation(client, mock_db):
 
 @pytest.mark.asyncio
 async def test_template_schema_rejects_css_html_and_unknown_components(client, mock_db):
-    tid, tok = await owner(client, "Designer", plan="pro")
+    tid, tok = await owner(client, "Designer", plan="pro", db=mock_db)
     base = {"name": "Mine", "paper_size": "A4", "components": [{"id": "items_table", "name": "Items", "settings": {"columns": {"name": True, "total": True}}}]}
     ok = await client.post(f"{API}/invoice-templates", headers=H(tok), json=base)
     assert ok.status_code in (200, 201), ok.text

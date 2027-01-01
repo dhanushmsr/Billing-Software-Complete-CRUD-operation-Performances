@@ -4,13 +4,14 @@ import uuid
 from app.services.audit import append as _audit_append
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, status, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.api.deps import require_super_admin
 from app.core.security import hash_password, validate_password_strength
 from app.services import audit as audit_service
 from app.services import session_service
+from app.services.mailer import get_mailer
 from app.services.pwned import is_breached
 from app.db.mongodb import get_database
 from app.schemas.plan import PlanCreate, PlanUpdate, PlanResponse
@@ -18,6 +19,7 @@ from app.schemas.tenant import (
     TenantResponse,
     SuperAdminVendorCreate,
     SuperAdminVendorUpdate,
+    VendorRejectRequest,
     SuperAdminPasswordResetRequest,
     SuperAdminVendorUserUpdate,
 )
@@ -59,22 +61,7 @@ async def list_vendors(
     cursor = db.tenants.find(query).skip(skip).limit(limit).sort("created_at", -1)
     vendors = []
     async for doc in cursor:
-        vendors.append(TenantResponse(
-            tenant_id=doc["tenant_id"],
-            business_name=doc["business_name"],
-            legal_name=doc.get("legal_name", ""),
-            email=doc["email"],
-            phone=doc.get("phone", ""),
-            address=doc.get("address", ""),
-            tax_id=doc.get("tax_id", ""),
-            industry_type=doc.get("industry_type", "general"),
-            currency_code=doc.get("currency_code", "INR"),
-            currency_symbol=doc.get("currency_symbol", "₹"),
-            status=doc.get("status", "ACTIVE"),
-            branches=doc.get("branches", []),
-            plan_id=doc.get("plan_id", "basic"),
-            created_at=doc["created_at"],
-        ))
+        vendors.append(_to_tenant_response(doc))
     return vendors
 
 
@@ -205,21 +192,162 @@ async def create_vendor(
     return resp
 
 
+async def _revoke_tenant_sessions(db: AsyncIOMotorDatabase, tenant_id: str, reason: str) -> None:
+    async for u in db.users.find({"tenant_id": tenant_id}, {"user_id": 1}):
+        await session_service.revoke_user_sessions(db, u["user_id"], reason)
+
+
+def _to_tenant_response(doc: dict) -> TenantResponse:
+    return TenantResponse(
+        tenant_id=doc["tenant_id"],
+        business_name=doc["business_name"],
+        legal_name=doc.get("legal_name", ""),
+        logo_url=doc.get("logo_url", ""),
+        email=doc["email"],
+        phone=doc.get("phone", ""),
+        website=doc.get("website", ""),
+        address=doc.get("address", ""),
+        tax_id=doc.get("tax_id", ""),
+        industry_type=doc.get("industry_type", "general"),
+        currency_code=doc.get("currency_code", "INR"),
+        currency_symbol=doc.get("currency_symbol", "₹"),
+        date_format=doc.get("date_format", "DD/MM/YYYY"),
+        timezone=doc.get("timezone", "Asia/Kolkata"),
+        language=doc.get("language", "en"),
+        status=doc.get("status", "ACTIVE"),
+        rejection_reason=doc.get("rejection_reason", "") or "",
+        branches=doc.get("branches", []),
+        plan_id=doc.get("plan_id", "basic"),
+        created_at=doc["created_at"],
+    )
+
+
 @router.put("/vendors/{tenant_id}/status")
 async def update_vendor_status(
     tenant_id: str,
-    new_status: str = Query(..., pattern="^(ACTIVE|INACTIVE|SUSPENDED)$"),
+    new_status: str = Query(..., pattern="^(ACTIVE|INACTIVE|SUSPENDED|PENDING_APPROVAL|REJECTED)$"),
     db: AsyncIOMotorDatabase = Depends(get_database),
-    _: dict = Depends(require_super_admin),
+    current_user: dict = Depends(require_super_admin),
 ):
-    """Super Admin: Activates, deactivates, or suspends a vendor tenant."""
+    """Super Admin: Activates, approves, rejects, deactivates, or suspends a vendor tenant."""
+    now = datetime.now(timezone.utc)
     result = await db.tenants.update_one(
         {"tenant_id": tenant_id},
-        {"$set": {"status": new_status, "updated_at": datetime.now(timezone.utc)}},
+        {"$set": {"status": new_status, "updated_at": now}},
     )
     if result.matched_count == 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor tenant not found")
-    return {"message": f"Tenant {tenant_id} status updated to {new_status}"}
+    await db.subscriptions.update_one(
+        {"tenant_id": tenant_id},
+        {"$set": {"status": new_status, "updated_at": now}},
+    )
+    if new_status != "ACTIVE":
+        await _revoke_tenant_sessions(db, tenant_id, f"TENANT_{new_status}")
+    await _audit_append(db, "audit_logs", {
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "VENDOR_STATUS_UPDATED",
+        "resource": "tenants",
+        "outcome": "success",
+        "details": f"Super Admin changed tenant {tenant_id} status to {new_status}",
+        "created_at": now,
+    })
+    return {"message": f"Tenant {tenant_id} status updated to {new_status}", "status": new_status}
+
+
+@router.post("/vendors/{tenant_id}/approve", response_model=TenantResponse)
+async def approve_vendor(
+    tenant_id: str,
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Approves a pending vendor registration so its owner and staff can sign in."""
+    now = datetime.now(timezone.utc)
+    doc = await db.tenants.find_one_and_update(
+        {"tenant_id": tenant_id},
+        {
+            "$set": {
+                "status": "ACTIVE",
+                "approved_at": now,
+                "approved_by": current_user["user_id"],
+                "rejection_reason": "",
+                "updated_at": now,
+            }
+        },
+        return_document=True,
+    )
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor tenant not found")
+    await db.subscriptions.update_one(
+        {"tenant_id": tenant_id},
+        {"$set": {"status": "ACTIVE", "updated_at": now}},
+    )
+    await _audit_append(db, "audit_logs", {
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "VENDOR_APPROVED_BY_SUPER_ADMIN",
+        "resource": "tenants",
+        "outcome": "success",
+        "details": f"Super Admin approved vendor '{doc.get('business_name', '')}' ({tenant_id})",
+        "created_at": now,
+    })
+    await get_mailer().send(
+        doc["email"],
+        "Your Universal Billing account has been approved",
+        f"Hello,\n\nYour business account '{doc.get('business_name', '')}' has been approved by the Super Admin. "
+        "You can now sign in and start using Universal Billing.\n",
+    )
+    return _to_tenant_response(doc)
+
+
+@router.post("/vendors/{tenant_id}/reject", response_model=TenantResponse)
+async def reject_vendor(
+    tenant_id: str,
+    payload: Optional[VendorRejectRequest] = Body(default=None),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+    current_user: dict = Depends(require_super_admin),
+):
+    """Super Admin: Rejects a vendor registration and revokes any active sessions for the tenant."""
+    reason = ((payload.reason if payload else "") or "").strip()
+    now = datetime.now(timezone.utc)
+    doc = await db.tenants.find_one_and_update(
+        {"tenant_id": tenant_id},
+        {
+            "$set": {
+                "status": "REJECTED",
+                "rejected_at": now,
+                "rejected_by": current_user["user_id"],
+                "rejection_reason": reason,
+                "updated_at": now,
+            }
+        },
+        return_document=True,
+    )
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor tenant not found")
+    await db.subscriptions.update_one(
+        {"tenant_id": tenant_id},
+        {"$set": {"status": "REJECTED", "updated_at": now}},
+    )
+    await _revoke_tenant_sessions(db, tenant_id, "TENANT_REJECTED")
+    await _audit_append(db, "audit_logs", {
+        "log_id": f"aud-{uuid.uuid4().hex[:12]}",
+        "tenant_id": tenant_id,
+        "user_id": current_user["user_id"],
+        "action": "VENDOR_REJECTED_BY_SUPER_ADMIN",
+        "resource": "tenants",
+        "outcome": "success",
+        "details": f"Super Admin rejected vendor '{doc.get('business_name', '')}' ({tenant_id})"
+        + (f" — reason: {reason}" if reason else ""),
+        "created_at": now,
+    })
+    email_body = f"Hello,\n\nYour registration for '{doc.get('business_name', '')}' was not approved by the Super Admin."
+    if reason:
+        email_body += f"\nReason: {reason}"
+    await get_mailer().send(doc["email"], "Update on your Universal Billing registration", email_body + "\n")
+    return _to_tenant_response(doc)
 
 
 def _generate_temp_password(length: int = 14) -> str:
@@ -267,6 +395,14 @@ async def update_vendor_profile(
     )
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor tenant not found")
+
+    if "status" in update_data:
+        await db.subscriptions.update_one(
+            {"tenant_id": tenant_id},
+            {"$set": {"status": update_data["status"], "updated_at": now}},
+        )
+        if update_data["status"] != "ACTIVE":
+            await _revoke_tenant_sessions(db, tenant_id, f"TENANT_{update_data['status']}")
 
     await _audit_append(db, "audit_logs", {
         "log_id": f"aud-{uuid.uuid4().hex[:12]}",

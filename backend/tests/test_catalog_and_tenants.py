@@ -1,10 +1,11 @@
+from tests.conftest import register_approved_vendor
 import pytest
 from httpx import AsyncClient
 from app.core.config import settings
 
 
 @pytest.mark.asyncio
-async def test_category_and_product_crud_lifecycle(client: AsyncClient):
+async def test_category_and_product_crud_lifecycle(client: AsyncClient, mock_db):
     """
     Verifies full lifecycle of categories and products in SaaS multi-tenant mode:
     1. Register vendor.
@@ -18,20 +19,16 @@ async def test_category_and_product_crud_lifecycle(client: AsyncClient):
     9. Delete (soft-delete) product.
     """
     # 1. Register vendor
-    vendor_reg = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Apex Electronics Pvt Ltd",
-            "email": "owner@apexelectronics.com",
-            "password": "SecurePassword#2026",
-            "owner_name": "Apex Owner",
-            "phone": "+91 9988776655",
-            "industry_type": "electronics",
-            "plan_id": "pro",
-        },
-    )
-    assert vendor_reg.status_code == 201
-    token = vendor_reg.json()["access_token"]
+    vendor_data = await register_approved_vendor(client, mock_db, {
+        "business_name": "Apex Electronics Pvt Ltd",
+        "email": "owner@apexelectronics.com",
+        "password": "SecurePassword#2026",
+        "owner_name": "Apex Owner",
+        "phone": "+91 9988776655",
+        "industry_type": "electronics",
+        "plan_id": "pro",
+    })
+    token = vendor_data["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # 2. Create Category
@@ -120,22 +117,18 @@ async def test_category_and_product_crud_lifecycle(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_tenant_profile_and_subscription_endpoints(client: AsyncClient):
+async def test_tenant_profile_and_subscription_endpoints(client: AsyncClient, mock_db):
     """Verifies tenant profile viewing, updating, and subscription quota check."""
-    vendor_reg = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Zenith Supermarket Chains",
-            "email": "director@zenithchains.com",
-            "password": "SecurePassword#2026",
-            "owner_name": "Zenith Director",
-            "phone": "+91 9123456789",
-            "industry_type": "supermarket",
-            "plan_id": "pro",
-        },
-    )
-    assert vendor_reg.status_code == 201
-    token = vendor_reg.json()["access_token"]
+    vendor_data = await register_approved_vendor(client, mock_db, {
+        "business_name": "Zenith Supermarket Chains",
+        "email": "director@zenithchains.com",
+        "password": "SecurePassword#2026",
+        "owner_name": "Zenith Director",
+        "phone": "+91 9123456789",
+        "industry_type": "supermarket",
+        "plan_id": "pro",
+    })
+    token = vendor_data["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # 1. Get Profile
@@ -143,7 +136,7 @@ async def test_tenant_profile_and_subscription_endpoints(client: AsyncClient):
     assert profile_res.status_code == 200
     prof = profile_res.json()
     assert prof["business_name"] == "Zenith Supermarket Chains"
-    assert prof["plan_id"] == "pro"
+    assert prof["plan_id"] == "basic"
 
     # 2. Update Profile
     update_profile = await client.put(
@@ -164,6 +157,6 @@ async def test_tenant_profile_and_subscription_endpoints(client: AsyncClient):
     sub_res = await client.get(f"{settings.API_V1_STR}/tenants/subscription", headers=headers)
     assert sub_res.status_code == 200
     sub_data = sub_res.json()
-    assert sub_data["plan_id"] == "pro"
-    assert sub_data["max_managers"] == 5
+    assert sub_data["plan_id"] == "basic"
+    assert sub_data["max_managers"] == 2
     assert sub_data["active_managers_count"] == 0

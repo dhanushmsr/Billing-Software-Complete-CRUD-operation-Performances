@@ -133,6 +133,7 @@ class TenantResponse(BaseModel):
     timezone: str = "Asia/Kolkata"
     language: str = "en"
     status: str = "ACTIVE"
+    rejection_reason: Optional[str] = ""
     branches: List[BranchModel] = []
     plan_id: str
     created_at: datetime
@@ -149,13 +150,17 @@ class SuperAdminVendorCreate(BaseModel):
     tax_id: Optional[str] = Field("", max_length=30)
     industry_type: str = Field("general", max_length=40, pattern=r"^[a-z0-9_\-]+$")
     plan_id: str = Field("basic", min_length=1, max_length=64)
-    status: Literal["ACTIVE", "INACTIVE", "SUSPENDED", "TRIAL"] = "ACTIVE"
+    status: Literal["ACTIVE", "INACTIVE", "SUSPENDED", "TRIAL", "PENDING_APPROVAL", "REJECTED"] = "ACTIVE"
     require_change_on_login: bool = False
 
 
 class SuperAdminVendorUpdate(TenantUpdate):
     plan_id: Optional[str] = Field(None, min_length=1, max_length=64)
-    status: Optional[Literal["ACTIVE", "INACTIVE", "SUSPENDED", "TRIAL"]] = None
+    status: Optional[Literal["ACTIVE", "INACTIVE", "SUSPENDED", "TRIAL", "PENDING_APPROVAL", "REJECTED"]] = None
+
+
+class VendorRejectRequest(BaseModel):
+    reason: Optional[str] = Field("", max_length=500)
 
 
 class SuperAdminPasswordResetRequest(BaseModel):

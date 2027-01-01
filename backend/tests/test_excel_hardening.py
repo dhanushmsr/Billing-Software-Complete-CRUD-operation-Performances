@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 """Excel import/export hardening."""
 import io
 import os
@@ -37,11 +38,10 @@ def row(sku="S1", name="Widget", barcode="", unit="PCS", price=10, cost=5, tax=1
 
 
 async def owner(client, mock_db, name="XL Shop", plan="pro"):
-    r = await client.post(f"{API}/auth/register-vendor", json={
+    d = await register_approved_vendor(client, mock_db, {
         "business_name": name, "email": f"o@{name.lower().replace(' ', '')}.example.com", "password": PW,
-        "owner_name": "Owner One", "plan_id": plan})
-    assert r.status_code == 201, r.text
-    return r.json()["tenant_id"], r.json()["access_token"]
+        "owner_name": "Owner One", "plan_id": plan}, plan=plan)
+    return d["tenant_id"], d["access_token"]
 
 
 async def upload(client, tok, data, name="p.xlsx", **params):
