@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 """Phase B: password reset, per-IP rate limiting, breached-password screening."""
 import hashlib
 import re
@@ -39,12 +40,10 @@ def fake_mail():
 
 
 @pytest.fixture
-async def owner(client):
-    r = await client.post(f"{API}/auth/register-vendor", json={
+async def owner(client, mock_db):
+    return await register_approved_vendor(client, mock_db, {
         "business_name": "Reset Shop", "email": OWNER_EMAIL, "password": OWNER_PW,
         "owner_name": "Owner One", "plan_id": "basic"})
-    assert r.status_code == 201, r.text
-    return r.json()
 
 
 # ---------------- Password reset ----------------

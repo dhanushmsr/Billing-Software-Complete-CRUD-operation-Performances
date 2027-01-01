@@ -18,7 +18,7 @@ async def test_super_admin_login(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_vendor_registration_and_login(client: AsyncClient):
+async def test_vendor_registration_and_login(client: AsyncClient, mock_db):
     # 1. Register new vendor
     reg_payload = {
         "business_name": "Apex Pharmacy Pvt Ltd",
@@ -34,9 +34,21 @@ async def test_vendor_registration_and_login(client: AsyncClient):
     reg_res = await client.post(f"{settings.API_V1_STR}/auth/register-vendor", json=reg_payload)
     assert reg_res.status_code == 201
     data = reg_res.json()
-    assert data["role"] == "VENDOR_OWNER"
+    assert data["status"] == "PENDING_APPROVAL"
+    assert data["requires_approval"] is True
     assert data["tenant_id"].startswith("tnt-")
-    assert "access_token" in data
+    assert "access_token" not in data
+
+    # Login must be denied until Super Admin approves the tenant
+    pending_login = await client.post(
+        f"{settings.API_V1_STR}/auth/login",
+        json={"email": "owner@apexpharmacy.com", "password": "SecurePassword123!"},
+    )
+    assert pending_login.status_code == 403
+
+    # Simulate Super Admin approval
+    await mock_db.tenants.update_one({"tenant_id": data["tenant_id"]}, {"$set": {"status": "ACTIVE"}})
+    await mock_db.subscriptions.update_one({"tenant_id": data["tenant_id"]}, {"$set": {"status": "ACTIVE"}})
 
     # 2. Login with registered vendor credentials
     login_res = await client.post(

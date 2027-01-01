@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 """Phase C: billing/stock integrity, idempotency, branch scoping, permission and cross-tenant adversarial tests."""
 import asyncio
 import hashlib
@@ -21,10 +22,8 @@ def H(tok):
 
 async def make_owner(client, mock_db, name="Shop", branches=("br-a", "br-b")):
     email = f"owner@{name.lower().replace(' ', '')}.example.com"
-    r = await client.post(f"{API}/auth/register-vendor", json={
-        "business_name": name, "email": email, "password": PW, "owner_name": "Owner One", "plan_id": "pro"})
-    assert r.status_code == 201, r.text
-    data = r.json()
+    data = await register_approved_vendor(client, mock_db, {
+        "business_name": name, "email": email, "password": PW, "owner_name": "Owner One", "plan_id": "pro"}, plan="pro")
     await mock_db.tenants.update_one({"tenant_id": data["tenant_id"]},
                                      {"$set": {"branches": [{"branch_id": b, "name": b} for b in branches]}})
     return data["tenant_id"], data["access_token"]

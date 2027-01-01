@@ -10,6 +10,8 @@ class SaasAuthProvider extends ChangeNotifier {
   String? _errorMessage;
   Map<String, dynamic> _tenantEntitlements = {};
   String? _pendingMfaToken;
+  bool _registrationPendingApproval = false;
+  String? _pendingApprovalMessage;
 
   SaasAuthProvider(this._authService);
 
@@ -18,6 +20,16 @@ class SaasAuthProvider extends ChangeNotifier {
 
   /// Set after a correct password when the account needs a second factor.
   bool get awaitingMfa => _pendingMfaToken != null;
+
+  /// Set after registration succeeds and awaits Super Admin approval before login.
+  bool get registrationPendingApproval => _registrationPendingApproval;
+  String? get pendingApprovalMessage => _pendingApprovalMessage;
+
+  void clearPendingApproval() {
+    _registrationPendingApproval = false;
+    _pendingApprovalMessage = null;
+    notifyListeners();
+  }
 
   /// True when the server requires a password change or Super Admin MFA enrollment before use.
   bool get securitySetupRequired =>
@@ -201,6 +213,8 @@ class SaasAuthProvider extends ChangeNotifier {
   }) async {
     _isLoading = true;
     _errorMessage = null;
+    _registrationPendingApproval = false;
+    _pendingApprovalMessage = null;
     notifyListeners();
 
     try {
@@ -219,6 +233,14 @@ class SaasAuthProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return true;
+    } on PendingRegistrationException catch (p) {
+      _currentUser = null;
+      _token = null;
+      _registrationPendingApproval = true;
+      _pendingApprovalMessage = p.message;
+      _isLoading = false;
+      notifyListeners();
+      return false;
     } catch (e) {
       final msg = e.toString().replaceAll('Exception: ', '').trim();
       if (msg.contains('Failed to fetch') || msg.contains('ClientException')) {
@@ -244,6 +266,8 @@ class SaasAuthProvider extends ChangeNotifier {
       _currentUser = null;
       _token = null;
       _pendingMfaToken = null;
+      _registrationPendingApproval = false;
+      _pendingApprovalMessage = null;
       _errorMessage = null;
       _tenantEntitlements = {};
       _isLoading = false;

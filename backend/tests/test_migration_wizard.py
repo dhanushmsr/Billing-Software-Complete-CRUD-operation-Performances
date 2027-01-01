@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 import hashlib
 import json
 import pytest
@@ -6,18 +7,15 @@ from app.core.config import settings
 
 
 @pytest.mark.asyncio
-async def test_standalone_to_saas_migration_wizard(client: AsyncClient):
+async def test_standalone_to_saas_migration_wizard(client: AsyncClient, mock_db):
     # 1. Register vendor
-    reg_res = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Migrating Grocery",
-            "email": "owner@migrating.com",
-            "password": "Password123!",
-            "owner_name": "Mohan Lal",
-        },
-    )
-    headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
+    vendor_data = await register_approved_vendor(client, mock_db, {
+        "business_name": "Migrating Grocery",
+        "email": "owner@migrating.com",
+        "password": "Password123!",
+        "owner_name": "Mohan Lal",
+    })
+    headers = {"Authorization": f"Bearer {vendor_data['access_token']}"}
 
     # 2. Build standalone export data
     backup_payload = {

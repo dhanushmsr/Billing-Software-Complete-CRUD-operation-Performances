@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 from tests.conftest import TEST_ADMIN_EMAIL, TEST_ADMIN_PASSWORD
 import pytest
 from httpx import AsyncClient
@@ -5,20 +6,15 @@ from app.core.config import settings
 
 
 @pytest.mark.asyncio
-async def test_subscription_manager_limit_enforcement_and_dynamic_upgrade(client: AsyncClient):
+async def test_subscription_manager_limit_enforcement_and_dynamic_upgrade(client: AsyncClient, mock_db):
     # 1. Register vendor with default "basic" plan (max 2 managers)
-    reg_res = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Test Quota Retail",
-            "email": "owner@quota.com",
-            "password": "Password123!",
-            "owner_name": "John Owner",
-            "plan_id": "basic",
-        },
-    )
-    assert reg_res.status_code == 201
-    vendor_data = reg_res.json()
+    vendor_data = await register_approved_vendor(client, mock_db, {
+        "business_name": "Test Quota Retail",
+        "email": "owner@quota.com",
+        "password": "Password123!",
+        "owner_name": "John Owner",
+        "plan_id": "basic",
+    })
     vendor_headers = {"Authorization": f"Bearer {vendor_data['access_token']}"}
 
     # 2. Add Manager #1 -> Success

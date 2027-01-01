@@ -301,3 +301,6 @@ async def test_register_vendor_forces_basic_plan_regardless_of_request(client, m
     sub = await mock_db.subscriptions.find_one({"tenant_id": tenant_id})
     assert tenant["plan_id"] == "basic"
     assert sub["plan_id"] == "basic"
+    assert tenant["status"] == "PENDING_APPROVAL"
+    assert sub["status"] == "PENDING_APPROVAL"
+    assert "access_token" not in r.json()

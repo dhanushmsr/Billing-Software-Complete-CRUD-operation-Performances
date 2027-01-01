@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 import hmac
 import hashlib
 import json
@@ -8,19 +9,16 @@ from tests.gateway_helper import setup_gateway, KEY_SECRET, WEBHOOK_SECRET
 
 
 @pytest.mark.asyncio
-async def test_razorpay_order_signature_verification_and_webhook(client: AsyncClient):
+async def test_razorpay_order_signature_verification_and_webhook(client: AsyncClient, mock_db):
     # 1. Register vendor and create invoice
-    reg_res = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Fashion Boutique",
-            "email": "owner@boutique.com",
-            "password": "Password123!",
-            "owner_name": "Clara Style",
-        },
-    )
-    headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
-    gw = await setup_gateway(client, reg_res.json()["access_token"])
+    vendor_data = await register_approved_vendor(client, mock_db, {
+        "business_name": "Fashion Boutique",
+        "email": "owner@boutique.com",
+        "password": "Password123!",
+        "owner_name": "Clara Style",
+    })
+    headers = {"Authorization": f"Bearer {vendor_data['access_token']}"}
+    gw = await setup_gateway(client, vendor_data["access_token"])
 
     inv_res = await client.post(
         f"{settings.API_V1_STR}/billing/invoices",

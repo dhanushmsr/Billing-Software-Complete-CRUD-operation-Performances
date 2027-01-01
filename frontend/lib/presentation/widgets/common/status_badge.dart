@@ -22,11 +22,11 @@ class StatusBadge extends StatelessWidget {
       bg = AppColors.successLight;
       border = AppColors.successBorder;
       text = AppColors.success;
-    } else if (s == 'TRIAL' || s == 'PENDING' || s == 'WARNING' || s == 'LOW_STOCK') {
+    } else if (s == 'TRIAL' || s == 'PENDING' || s == 'PENDING_APPROVAL' || s == 'WARNING' || s == 'LOW_STOCK') {
       bg = AppColors.warningLight;
       border = AppColors.warningBorder;
       text = AppColors.warning;
-    } else if (s == 'SUSPENDED' || s == 'EXPIRED' || s == 'FAILED' || s == 'CANCELLED' || s == 'REVOKED') {
+    } else if (s == 'SUSPENDED' || s == 'REJECTED' || s == 'EXPIRED' || s == 'FAILED' || s == 'CANCELLED' || s == 'REVOKED') {
       bg = AppColors.dangerLight;
       border = AppColors.dangerBorder;
       text = AppColors.danger;
