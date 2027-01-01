@@ -1,36 +1,29 @@
+from tests.conftest import register_approved_vendor
 import pytest
 from httpx import AsyncClient
 from app.core.config import settings
 
 
 @pytest.mark.asyncio
-async def test_tenant_data_isolation(client: AsyncClient):
+async def test_tenant_data_isolation(client: AsyncClient, mock_db):
     # 1. Register Vendor A
-    res_a = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Store Alpha",
-            "email": "owner@alpha.com",
-            "password": "Password123!",
-            "owner_name": "Alice Alpha",
-        },
-    )
-    assert res_a.status_code == 201
-    token_a = res_a.json()["access_token"]
+    data_a = await register_approved_vendor(client, mock_db, {
+        "business_name": "Store Alpha",
+        "email": "owner@alpha.com",
+        "password": "Password123!",
+        "owner_name": "Alice Alpha",
+    })
+    token_a = data_a["access_token"]
     headers_a = {"Authorization": f"Bearer {token_a}"}
 
     # 2. Register Vendor B
-    res_b = await client.post(
-        f"{settings.API_V1_STR}/auth/register-vendor",
-        json={
-            "business_name": "Store Beta",
-            "email": "owner@beta.com",
-            "password": "Password123!",
-            "owner_name": "Bob Beta",
-        },
-    )
-    assert res_b.status_code == 201
-    token_b = res_b.json()["access_token"]
+    data_b = await register_approved_vendor(client, mock_db, {
+        "business_name": "Store Beta",
+        "email": "owner@beta.com",
+        "password": "Password123!",
+        "owner_name": "Bob Beta",
+    })
+    token_b = data_b["access_token"]
     headers_b = {"Authorization": f"Bearer {token_b}"}
 
     # 3. Vendor A creates a product with SKU "SKU-SHARED-001"

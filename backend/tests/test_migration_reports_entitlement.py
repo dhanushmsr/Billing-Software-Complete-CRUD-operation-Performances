@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 """Migration safety, report scoping/validation, entitlement and subscription-expiry behaviour."""
 import hashlib
 import json
@@ -17,12 +18,10 @@ def H(t):
 
 
 async def owner(client, mock_db, name="Mig Shop", plan="pro", branches=("br-a", "br-b")):
-    r = await client.post(f"{API}/auth/register-vendor", json={
+    d = await register_approved_vendor(client, mock_db, {
         "business_name": name, "email": f"o@{name.lower().replace(' ', '')}.example.com", "password": PW,
-        "owner_name": "Owner One", "plan_id": plan})
-    d = r.json()
-    await mock_db.tenants.update_one({"tenant_id": d["tenant_id"]}, {"$set": {"branches": [{"branch_id": b, "name": b} for b in branches], "plan_id": plan}})
-    await mock_db.subscriptions.update_one({"tenant_id": d["tenant_id"]}, {"$set": {"plan_id": plan}})
+        "owner_name": "Owner One", "plan_id": plan}, plan=plan)
+    await mock_db.tenants.update_one({"tenant_id": d["tenant_id"]}, {"$set": {"branches": [{"branch_id": b, "name": b} for b in branches]}})
     return d["tenant_id"], d["access_token"]
 
 

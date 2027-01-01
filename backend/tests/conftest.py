@@ -66,8 +66,28 @@ async def super_admin_token(client: AsyncClient) -> str:
     return res.json()["access_token"]
 
 
+async def register_approved_vendor(client: AsyncClient, mock_db, reg_payload: dict, plan: str | None = None) -> dict:
+    """Test helper: registers a vendor, approves it in mock_db (simulating Super Admin approval), and logs in."""
+    reg_res = await client.post(f"{settings.API_V1_STR}/auth/register-vendor", json=reg_payload)
+    assert reg_res.status_code == 201, reg_res.text
+    tid = reg_res.json()["tenant_id"]
+    upd = {"status": "ACTIVE"}
+    sub_upd = {"status": "ACTIVE"}
+    if plan is not None:
+        upd["plan_id"] = plan
+        sub_upd["plan_id"] = plan
+    await mock_db.tenants.update_one({"tenant_id": tid}, {"$set": upd})
+    await mock_db.subscriptions.update_one({"tenant_id": tid}, {"$set": sub_upd})
+    login_res = await client.post(
+        f"{settings.API_V1_STR}/auth/login",
+        json={"email": reg_payload["email"], "password": reg_payload["password"]},
+    )
+    assert login_res.status_code == 200, login_res.text
+    return login_res.json()
+
+
 @pytest.fixture
-async def vendor_token(client: AsyncClient) -> str:
+async def vendor_token(client: AsyncClient, mock_db) -> str:
     reg_payload = {
         "business_name": "Test Global Enterprises",
         "legal_name": "Test Global Ltd",
@@ -79,6 +99,6 @@ async def vendor_token(client: AsyncClient) -> str:
         "industry_type": "retail",
         "plan_id": "pro",
     }
-    res = await client.post(f"{settings.API_V1_STR}/auth/register-vendor", json=reg_payload)
-    return res.json()["access_token"]
+    data = await register_approved_vendor(client, mock_db, reg_payload, plan="pro")
+    return data["access_token"]
 

@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 """Catalog stock/privacy, tenant settings/branches, and invoice-template schema validation."""
 import asyncio
 
@@ -14,13 +15,12 @@ def H(t):
 
 
 async def owner(client, name="Cat Shop", plan="pro", db=None):
-    r = await client.post(f"{API}/auth/register-vendor", json={
+    from app.db.mongodb import get_database
+    from app.main import app
+    database = db if db is not None else app.dependency_overrides[get_database]()
+    d = await register_approved_vendor(client, database, {
         "business_name": name, "email": f"o@{name.lower().replace(' ', '')}.example.com", "password": PW,
-        "owner_name": "Owner One", "plan_id": plan})
-    d = r.json()
-    if db is not None and plan != "basic":
-        await db.tenants.update_one({"tenant_id": d["tenant_id"]}, {"$set": {"plan_id": plan}})
-        await db.subscriptions.update_one({"tenant_id": d["tenant_id"]}, {"$set": {"plan_id": plan}})
+        "owner_name": "Owner One", "plan_id": plan}, plan=plan)
     return d["tenant_id"], d["access_token"]
 
 

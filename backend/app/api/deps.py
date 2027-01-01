@@ -77,6 +77,21 @@ async def get_authenticated_user(
             detail="Session has ended. Please log in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # 4. Tenant-scoped users may only access the platform while their organization is ACTIVE.
+    tenant_id = user.get("tenant_id")
+    if tenant_id and user.get("role") != "SUPER_ADMIN":
+        tenant = await db.tenants.find_one({"tenant_id": tenant_id})
+        if not tenant or tenant.get("status") != "ACTIVE":
+            status_val = (tenant.get("status") if tenant else "UNKNOWN")
+            if status_val == "PENDING_APPROVAL":
+                msg = "Your business account is pending Super Admin approval."
+            elif status_val == "REJECTED":
+                msg = "Your business registration was rejected by the Super Admin."
+            else:
+                msg = "Your business organization is suspended or deactivated."
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=msg)
+
     user["current_session_id"] = sid
     user["current_token_jti"] = jti
     user["token_exp"] = payload.get("exp")

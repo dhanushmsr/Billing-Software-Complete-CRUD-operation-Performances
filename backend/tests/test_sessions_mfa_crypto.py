@@ -1,3 +1,4 @@
+from tests.conftest import register_approved_vendor
 """Phase B: refresh-token rotation, sessions, TOTP MFA, recovery codes, envelope encryption."""
 import json
 import time
@@ -199,12 +200,11 @@ async def test_super_admin_must_enroll_mfa_when_required(client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_vendor_can_disable_mfa_only_with_password_and_code(client):
-    reg = await client.post(f"{API}/auth/register-vendor", json={
+async def test_vendor_can_disable_mfa_only_with_password_and_code(client, mock_db):
+    data = await register_approved_vendor(client, mock_db, {
         "business_name": "MFA Shop", "email": "mfa@shopexample.com", "password": "Vendor#Secure123",
         "owner_name": "Owner One", "plan_id": "basic"})
-    assert reg.status_code == 201, reg.text
-    tok = reg.json()["access_token"]
+    tok = data["access_token"]
     secret, _ = await _enroll(client, tok, "Vendor#Secure123")
     bad = await client.post(f"{API}/auth/mfa/disable", headers=_h(tok), json={"password": "wrong-pass-123", "code": pyotp.TOTP(secret).now()})
     assert bad.status_code == 400
