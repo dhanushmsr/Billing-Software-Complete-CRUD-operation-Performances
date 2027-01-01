@@ -277,7 +277,7 @@ class _InvoiceDesignerScreenState extends State<InvoiceDesignerScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Color(0xFF4F46E5), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), foregroundColor: Colors.white),
             onPressed: () async {
               final name = nameCtrl.text.trim();
               if (name.isEmpty) return;
@@ -392,7 +392,7 @@ class _InvoiceDesignerScreenState extends State<InvoiceDesignerScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Invoice & Receipt Customizer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        backgroundColor: Color(0xFF0D0D10),
+        backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
@@ -406,7 +406,7 @@ class _InvoiceDesignerScreenState extends State<InvoiceDesignerScreen> {
                 ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Icon(Icons.cloud_upload_rounded, size: 18),
             label: Text(_isSavingCloud ? 'Saving...' : 'Save to Cloud'),
-            style: FilledButton.styleFrom(backgroundColor: Color(0xFF4F46E5)),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF4F46E5)),
           ),
           const SizedBox(width: 8),
           FilledButton.icon(
@@ -419,7 +419,7 @@ class _InvoiceDesignerScreenState extends State<InvoiceDesignerScreen> {
             },
             icon: const Icon(Icons.print, size: 18),
             label: const Text('Test Print'),
-            style: FilledButton.styleFrom(backgroundColor: Color(0xFF4F46E5)),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F172A)),
           ),
           const SizedBox(width: 16),
         ],
@@ -488,7 +488,7 @@ class _InvoiceDesignerScreenState extends State<InvoiceDesignerScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
-                              color: Color(0xFF07251C),
+                              color: const Color(0xFFECFDF5),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: const Color(0xFFA7F3D0)),
                             ),

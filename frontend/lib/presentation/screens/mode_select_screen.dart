@@ -73,11 +73,11 @@ class ModeSelectScreen extends StatelessWidget {
                       children: [
                         Text(
                           'Download Standalone .EXE',
-                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFFF8FAFC)),
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF0F172A)),
                         ),
                         Text(
                           'Windows Offline Edition • Lifetime Single PC',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w500),
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
                         ),
                       ],
                     ),
@@ -96,19 +96,19 @@ class ModeSelectScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Color(0xFF291C05),
+                            color: const Color(0xFFFEF3C7),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFFCD34D)),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
                           ),
                           child: const Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.lock_clock_rounded, color: Color(0xFFFBBF24), size: 20),
+                              Icon(Icons.lock_clock_rounded, color: Color(0xFFB45309), size: 20),
                               SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   'Payment Required for Lifetime Key:\nThis installer runs offline bound to your PC. To receive your hardware activation key and tax invoice (₹4,999 One-Time), please provide your contact details.',
-                                  style: TextStyle(color: Color(0xFFFCD34D), fontSize: 11, height: 1.4, fontWeight: FontWeight.w600),
+                                  style: TextStyle(color: Color(0xFF92400E), fontSize: 11, height: 1.4, fontWeight: FontWeight.w600),
                                 ),
                               ),
                             ],
@@ -196,7 +196,7 @@ class ModeSelectScreen extends StatelessWidget {
                                   : const Icon(Icons.download_rounded, size: 18),
                               label: const Text('Download .EXE & Request Key'),
                               style: FilledButton.styleFrom(
-                                backgroundColor: Color(0xFF4F46E5),
+                                backgroundColor: const Color(0xFF0F172A),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
                             ),
@@ -238,13 +238,13 @@ class ModeSelectScreen extends StatelessWidget {
             children: [
               const Text(
                 'UniversalBilling-Standalone-Windows.exe is downloading.',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFFF8FAFC)),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
               ),
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Color(0xFF141418),
+                  color: const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(
@@ -258,7 +258,7 @@ class ModeSelectScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     const Text(
                       'Payment & Activation Instructions Dispatched:\nWe sent an invoice for ₹4,999 One-Time Lifetime License to your email & WhatsApp. Once you launch the .exe on your shop PC, copy your Machine Fingerprint and enter the key sent to you.',
-                      style: TextStyle(fontSize: 11, color: Color(0xFFC2C8D3), height: 1.4),
+                      style: TextStyle(fontSize: 11, color: Color(0xFF475569), height: 1.4),
                     ),
                   ],
                 ),
@@ -269,7 +269,7 @@ class ModeSelectScreen extends StatelessWidget {
             FilledButton(
               onPressed: () => Navigator.pop(alertCtx),
               style: FilledButton.styleFrom(
-                backgroundColor: Color(0xFF4F46E5),
+                backgroundColor: const Color(0xFF0F172A),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               child: const Text('OK, Understood'),
@@ -285,7 +285,7 @@ class ModeSelectScreen extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFFF8FAFC),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
@@ -316,7 +316,7 @@ class ModeSelectScreen extends StatelessWidget {
                   style: theme.textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w900,
                     letterSpacing: 1.2,
-                    color: Color(0xFFF8FAFC),
+                    color: const Color(0xFF0F172A),
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -324,7 +324,7 @@ class ModeSelectScreen extends StatelessWidget {
                 Text(
                   'Select your deployment mode to begin. You can migrate local data to the cloud at any time.',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Color(0xFF9CA3AF),
+                    color: const Color(0xFF64748B),
                     fontWeight: FontWeight.w500,
                   ),
                   textAlign: TextAlign.center,
@@ -364,7 +364,7 @@ class ModeSelectScreen extends StatelessWidget {
                             context: context,
                             title: 'Online SaaS Cloud Mode',
                             tag: 'MULTI-USER • CLOUD SCALED',
-                            tagColor: Color(0xFF4F46E5),
+                            tagColor: const Color(0xFF4F46E5),
                             description:
                                 'Multi-tenant cloud platform for teams and multi-branch businesses. Requires FastAPI backend and MongoDB Atlas connection.',
                             features: [
@@ -419,7 +419,7 @@ class ModeSelectScreen extends StatelessWidget {
                             context: context,
                             title: 'Online SaaS Cloud Mode',
                             tag: 'MULTI-USER • CLOUD SCALED',
-                            tagColor: Color(0xFF4F46E5),
+                            tagColor: const Color(0xFF4F46E5),
                             description:
                                 'Multi-tenant cloud platform for teams and multi-branch businesses. Requires FastAPI backend and MongoDB Atlas connection.',
                             features: [
@@ -468,10 +468,10 @@ class ModeSelectScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D0D10),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: isPrimary ? Color(0xFF10B981) : const Color(0xFF26262F),
+          color: isPrimary ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
           width: isPrimary ? 2 : 1,
         ),
         boxShadow: [
@@ -524,7 +524,7 @@ class ModeSelectScreen extends StatelessWidget {
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
-              color: Color(0xFFF8FAFC),
+              color: Color(0xFF0F172A),
             ),
           ),
           const SizedBox(height: 8),
@@ -532,12 +532,12 @@ class ModeSelectScreen extends StatelessWidget {
             description,
             style: const TextStyle(
               fontSize: 13,
-              color: Color(0xFF9CA3AF),
+              color: Color(0xFF64748B),
               height: 1.4,
             ),
           ),
           const SizedBox(height: 20),
-          const Divider(height: 1, color: Color(0xFF141418)),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
           const SizedBox(height: 16),
           ...features.map((f) => Padding(
                 padding: const EdgeInsets.only(bottom: 8.0),
@@ -551,7 +551,7 @@ class ModeSelectScreen extends StatelessWidget {
                         f,
                         style: const TextStyle(
                           fontSize: 12,
-                          color: Color(0xFFD6DBE4),
+                          color: Color(0xFF334155),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -570,7 +570,7 @@ class ModeSelectScreen extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.3),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: isPrimary ? const Color(0xFF059669) : const Color(0xFF4F46E5),
+                backgroundColor: isPrimary ? const Color(0xFF0F172A) : const Color(0xFF4F46E5),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),

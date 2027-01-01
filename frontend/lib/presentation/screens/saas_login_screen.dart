@@ -362,13 +362,13 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
     final authProvider = context.watch<SaasAuthProvider>();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Online SaaS Portal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         elevation: 0,
-        backgroundColor: Color(0xFF0D0D10),
+        backgroundColor: Colors.white,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFF8FAFC)),
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
           tooltip: 'Back to Mode Select',
           onPressed: () async {
             final appState = context.read<AppStateProvider>();
@@ -391,7 +391,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: Color(0xFF26262F)),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(32),
@@ -404,7 +404,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Color(0xFF1F2437),
+                          color: const Color(0xFF0F172A),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: const Row(
@@ -415,7 +415,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                             Text(
                               'UNIVERSAL CLOUD SAAS',
                               style: TextStyle(
-                                color: Color(0xFF0D0D10),
+                                color: Colors.white,
                                 fontWeight: FontWeight.w900,
                                 fontSize: 14,
                                 letterSpacing: 0.8,
@@ -427,7 +427,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                       const SizedBox(height: 20),
                       Text(
                         _isRegistering ? 'Register New Business' : 'Sign in to Workspace',
-                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: Color(0xFFF8FAFC)),
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: Color(0xFF0F172A)),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 6),
@@ -555,7 +555,7 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                         onPressed: authProvider.isLoading ? null : _handleSubmit,
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          backgroundColor: Color(0xFF4F46E5),
+                          backgroundColor: const Color(0xFF0F172A),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         child: authProvider.isLoading
@@ -593,10 +593,10 @@ class _SaasLoginScreenState extends State<SaasLoginScreen> {
                             );
                           }
                         },
-                        icon: const Icon(Icons.arrow_back_rounded, size: 14, color: Color(0xFF9CA3AF)),
+                        icon: const Icon(Icons.arrow_back_rounded, size: 14, color: Color(0xFF64748B)),
                         label: const Text(
                           'Switch to Offline Standalone Mode',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                         ),
                       ),
                     ],

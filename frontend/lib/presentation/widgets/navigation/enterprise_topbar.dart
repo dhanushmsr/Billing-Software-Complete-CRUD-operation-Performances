@@ -37,7 +37,7 @@ class EnterpriseTopbar extends StatelessWidget {
             height: 64,
             padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 16),
             decoration: const BoxDecoration(
-              color: Color(0xFF0D0D10),
+              color: Colors.white,
               border: Border(bottom: BorderSide(color: AppColors.slate200, width: 1)),
             ),
             child: Row(

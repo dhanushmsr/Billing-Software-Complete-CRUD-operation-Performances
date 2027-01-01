@@ -222,7 +222,7 @@ class _ExcelCenterScreenState extends State<ExcelCenterScreen> with SingleTicker
       backgroundColor: AppColors.slate50,
       appBar: AppBar(
         title: const Text('Excel Import & Export Center', style: AppTypography.h2),
-        backgroundColor: Color(0xFF0D0D10),
+        backgroundColor: Colors.white,
         elevation: 0,
         bottom: TabBar(
           controller: _tabController,

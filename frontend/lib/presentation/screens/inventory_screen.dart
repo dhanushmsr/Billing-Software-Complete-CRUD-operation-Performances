@@ -342,7 +342,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           }
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
+                    backgroundColor: const Color(0xFF0F172A),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -735,7 +735,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final canExcel = hasExcelEntitlement && (canWriteCatalog || saasAuth.hasPermission('excel:import'));
 
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFFF8FAFC),
       body: Padding(
         padding: const EdgeInsets.all(24.0),
         child: Column(
@@ -755,11 +755,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     children: [
                       const Text(
                         'Master Inventory & Catalog',
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFFF8FAFC)),
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
                       ),
                       Text(
                         '${catalog.products.length} Products registered',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                       ),
                     ],
                   ),
@@ -775,15 +775,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: _lowStockOnly ? Colors.red : Color(0xFF9CA3AF),
+                            color: _lowStockOnly ? Colors.red : const Color(0xFF64748B),
                           ),
                         ),
-                        backgroundColor: const Color(0xFF0D0D10),
-                        selectedColor: Color(0xFFFEE2E2),
+                        backgroundColor: Colors.white,
+                        selectedColor: const Color(0xFFFEE2E2),
                         checkmarkColor: Colors.red,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: _lowStockOnly ? Colors.red : const Color(0xFF343440)),
+                          side: BorderSide(color: _lowStockOnly ? Colors.red : const Color(0xFFCBD5E1)),
                         ),
                         onSelected: (val) {
                           setState(() => _lowStockOnly = val);
@@ -799,10 +799,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           icon: const Icon(Icons.table_view_rounded, size: 18),
                           label: const Text('Excel Operations', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Color(0xFFF8FAFC),
+                            foregroundColor: const Color(0xFF0F172A),
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            side: const BorderSide(color: Color(0xFF343440)),
+                            side: const BorderSide(color: Color(0xFFCBD5E1)),
                           ),
                         ),
                       if (canWriteCatalog) ...[
@@ -822,7 +822,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: const Text('Add Product', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Color(0xFF4F46E5),
+                            backgroundColor: const Color(0xFF0F172A),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -843,12 +843,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 hintText: 'Search products by name, Tamil name, barcode or SKU...',
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 filled: true,
-                fillColor: Color(0xFF141418),
+                fillColor: Colors.white,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: Color(0xFF26262F)),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                 ),
               ),
               onChanged: (q) => catalog.loadCatalog(query: q, lowStockOnly: _lowStockOnly),
@@ -861,9 +861,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: Color(0xFF26262F)),
+                  side: const BorderSide(color: Color(0xFFE2E8F0)),
                 ),
-                color: Color(0xFF0D0D10),
+                color: Colors.white,
                 clipBehavior: Clip.antiAlias,
                 child: catalog.isLoading
                     ? const BillingSkeletonLoader(
@@ -875,10 +875,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.inventory_2_outlined, size: 44, color: Color(0xFF343440)),
+                                const Icon(Icons.inventory_2_outlined, size: 44, color: Color(0xFFCBD5E1)),
                                 const SizedBox(height: 10),
                                 const Text('No products in catalog.',
-                                    style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF9CA3AF))),
+                                    style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
                                 if (canWriteCatalog) ...[
                                   const SizedBox(height: 12),
                                   Wrap(
@@ -902,7 +902,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           )
                         : ListView.separated(
                             itemCount: catalog.products.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFF141418)),
+                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
                             itemBuilder: (context, index) {
                               final p = catalog.products[index];
                               final isLow = p.stockQuantity <= p.minStockAlert;
@@ -936,7 +936,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                                 Flexible(
                                                   child: Text(
                                                     '• ${p.nameSecondary}',
-                                                    style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+                                                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                                                     maxLines: 1,
                                                     overflow: TextOverflow.ellipsis,
                                                   ),
@@ -961,12 +961,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                       children: [
                                         Text(
                                           Money(p.unitPriceCents).format(symbol: sym),
-                                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFFF8FAFC)),
+                                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF0F172A)),
                                         ),
                                         Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                           decoration: BoxDecoration(
-                                            color: isLow ? Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
+                                            color: isLow ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
                                             borderRadius: BorderRadius.circular(20),
                                           ),
                                           child: Text(
@@ -974,7 +974,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                             style: TextStyle(
                                               fontWeight: FontWeight.w800,
                                               fontSize: 11,
-                                              color: isLow ? Color(0xFFDC2626) : const Color(0xFF16A34A),
+                                              color: isLow ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
                                             ),
                                           ),
                                         ),

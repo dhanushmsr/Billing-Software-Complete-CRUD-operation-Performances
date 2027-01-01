@@ -93,13 +93,13 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Standalone Offline Activation', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        backgroundColor: Color(0xFF0D0D10),
+        backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFF8FAFC)),
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
           tooltip: 'Back to Mode Select',
           onPressed: () async {
             final appState = context.read<AppStateProvider>();
@@ -122,7 +122,7 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
-                side: const BorderSide(color: Color(0xFF26262F)),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(36),
@@ -134,7 +134,7 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Color(0xFF1F2437),
+                          color: const Color(0xFF0F172A),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: const Icon(Icons.security_rounded, size: 36, color: Colors.white),
@@ -143,7 +143,7 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
                     const SizedBox(height: 20),
                     const Text(
                       'Standalone Software Activation',
-                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: Color(0xFFF8FAFC)),
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: Color(0xFF0F172A)),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
@@ -158,9 +158,9 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Color(0xFF141418),
+                        color: const Color(0xFFF1F5F9),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFF343440)),
+                        border: Border.all(color: const Color(0xFFCBD5E1)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,7 +199,7 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
                               fontFamily: 'Courier',
                               fontWeight: FontWeight.bold,
                               fontSize: 18,
-                              color: Color(0xFFF8FAFC),
+                              color: Color(0xFF0F172A),
                               letterSpacing: 1.2,
                             ),
                           ),
@@ -226,7 +226,7 @@ class _OfflineActivationScreenState extends State<OfflineActivationScreen> {
                       onPressed: _isActivating ? null : _handleActivation,
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 16),
-                        backgroundColor: Color(0xFF4F46E5),
+                        backgroundColor: const Color(0xFF0F172A),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       child: _isActivating

@@ -171,7 +171,7 @@ class _BillingScreenState extends State<BillingScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Cart held for $customerName. [Press F9 to recall]'),
-        backgroundColor: const Color(0xFF4F46E5),
+        backgroundColor: const Color(0xFF0F172A),
       ),
     );
   }
@@ -217,8 +217,8 @@ class _BillingScreenState extends State<BillingScreen> {
                     final held = billing.heldCarts[idx];
                     return ListTile(
                       leading: const CircleAvatar(
-                        backgroundColor: Color(0xFF141418),
-                        child: Icon(Icons.shopping_bag_outlined, color: Color(0xFFF8FAFC)),
+                        backgroundColor: Color(0xFFF1F5F9),
+                        child: Icon(Icons.shopping_bag_outlined, color: Color(0xFF0F172A)),
                       ),
                       title: Text(held.customerName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                       subtitle: Text('${held.items.length} items • ${Money(held.totalCents).format(symbol: sym)}'),
@@ -233,7 +233,7 @@ class _BillingScreenState extends State<BillingScreen> {
                         icon: const Icon(Icons.restore_rounded, size: 16),
                         label: const Text('Recall'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Color(0xFF4F46E5),
+                          backgroundColor: const Color(0xFF0F172A),
                           foregroundColor: Colors.white,
                         ),
                       ),
@@ -293,7 +293,7 @@ class _BillingScreenState extends State<BillingScreen> {
               _discountCtrl.text = (cents / 100).toStringAsFixed(2);
               Navigator.of(ctx).pop();
             },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F172A), foregroundColor: Colors.white),
             child: const Text('Apply'),
           ),
         ],
@@ -386,7 +386,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 const SnackBar(content: Text('Split payment set: Cash + UPI.')),
               );
             },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F172A), foregroundColor: Colors.white),
             child: const Text('Confirm Split'),
           ),
         ],
@@ -436,7 +436,7 @@ class _BillingScreenState extends State<BillingScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Color(0xFF141418),
+                        color: const Color(0xFFF1F5F9),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
@@ -445,7 +445,7 @@ class _BillingScreenState extends State<BillingScreen> {
                           Text('Grand Total: ${Money(invoice.totalCents).format(symbol: business.currencySymbol)}',
                               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
                           Text('${invoice.items.length} Items',
-                              style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF9CA3AF))),
+                              style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
                         ],
                       ),
                     ),
@@ -456,7 +456,7 @@ class _BillingScreenState extends State<BillingScreen> {
                       initialValue: selectedSize,
                       decoration: InputDecoration(
                         filled: true,
-                        fillColor: Color(0xFF000000),
+                        fillColor: const Color(0xFFF8FAFC),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       ),
@@ -487,7 +487,7 @@ class _BillingScreenState extends State<BillingScreen> {
                   icon: const Icon(Icons.print_rounded, size: 18),
                   label: const Text('Print Now', style: TextStyle(fontWeight: FontWeight.w800)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Color(0xFF4F46E5),
+                    backgroundColor: const Color(0xFF0F172A),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -546,7 +546,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 Expanded(
                   flex: isDesktop ? 6 : 5,
                   child: Container(
-                    color: const Color(0xFF0D0D10),
+                    color: Colors.white,
                     padding: const EdgeInsets.all(16.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -573,12 +573,12 @@ class _BillingScreenState extends State<BillingScreen> {
                                         )
                                       : null,
                                   filled: true,
-                                  fillColor: const Color(0xFF000000),
+                                  fillColor: const Color(0xFFF8FAFC),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                   enabledBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(color: Color(0xFF26262F)),
+                                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                                   ),
                                 ),
                                 onChanged: (query) {
@@ -619,10 +619,10 @@ class _BillingScreenState extends State<BillingScreen> {
                                       child: Column(
                                         mainAxisAlignment: MainAxisAlignment.center,
                                         children: const [
-                                          Icon(Icons.inventory_2_outlined, size: 48, color: Color(0xFF343440)),
+                                          Icon(Icons.inventory_2_outlined, size: 48, color: Color(0xFFCBD5E1)),
                                           SizedBox(height: 10),
                                           Text('No products found',
-                                              style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF9CA3AF))),
+                                              style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
                                           Text('Add products in the Products tab first.',
                                               style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
                                         ],
@@ -647,13 +647,13 @@ class _BillingScreenState extends State<BillingScreen> {
                   ),
                 ),
 
-                const VerticalDivider(width: 1, color: Color(0xFF26262F)),
+                const VerticalDivider(width: 1, color: Color(0xFFE2E8F0)),
 
                 // Right: Cart & Checkout
                 Expanded(
                   flex: isDesktop ? 4 : 5,
                   child: Container(
-                    color: Color(0xFF000000),
+                    color: const Color(0xFFF8FAFC),
                     padding: const EdgeInsets.all(16.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -731,7 +731,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
-                                      color: billing.isSplitPayment ? Color(0xFF4F46E5) : null,
+                                      color: billing.isSplitPayment ? const Color(0xFF4F46E5) : null,
                                     ),
                                   ),
                                   style: OutlinedButton.styleFrom(
@@ -760,7 +760,7 @@ class _BillingScreenState extends State<BillingScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           decoration: BoxDecoration(
-                            color: Color(0xFF1F2437),
+                            color: const Color(0xFF0F172A),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Row(
@@ -785,7 +785,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                 )
                               : ListView.separated(
                                   itemCount: billing.cart.length,
-                                  separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFF26262F)),
+                                  separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFE2E8F0)),
                                   itemBuilder: (context, index) {
                                     final item = billing.cart[index];
                                     return Padding(
@@ -803,7 +803,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                                     overflow: TextOverflow.ellipsis),
                                                 if (item.product.nameSecondary.isNotEmpty)
                                                   Text(item.product.nameSecondary,
-                                                      style: const TextStyle(fontSize: 10, color: Color(0xFF9CA3AF)),
+                                                      style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
                                                       maxLines: 1),
                                               ],
                                             ),
@@ -868,9 +868,9 @@ class _BillingScreenState extends State<BillingScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0D0D10),
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Color(0xFF26262F)),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
                           ),
                           child: Column(
                             children: [
@@ -907,9 +907,9 @@ class _BillingScreenState extends State<BillingScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('GRAND TOTAL', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFFF8FAFC))),
+                                  const Text('GRAND TOTAL', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFF0F172A))),
                                   Text(billing.totals.grandTotal.format(symbol: sym),
-                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFFF8FAFC))),
+                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF0F172A))),
                                 ],
                               ),
                             ],
@@ -929,9 +929,9 @@ class _BillingScreenState extends State<BillingScreen> {
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(vertical: 8),
                                     decoration: BoxDecoration(
-                                      color: billing.paymentMethod == 'CASH' ? const Color(0xFF4F46E5) : const Color(0xFF141418),
+                                      color: billing.paymentMethod == 'CASH' ? const Color(0xFF0F172A) : Colors.white,
                                       borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFF26262F)),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
                                     ),
                                     child: Center(
                                       child: Text(
@@ -939,7 +939,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w800,
-                                          color: billing.paymentMethod == 'CASH' ? Colors.white : Color(0xFFC2C8D3),
+                                          color: billing.paymentMethod == 'CASH' ? Colors.white : const Color(0xFF475569),
                                         ),
                                       ),
                                     ),
@@ -954,9 +954,9 @@ class _BillingScreenState extends State<BillingScreen> {
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(vertical: 8),
                                     decoration: BoxDecoration(
-                                      color: billing.paymentMethod == 'UPI' ? const Color(0xFF4F46E5) : const Color(0xFF141418),
+                                      color: billing.paymentMethod == 'UPI' ? const Color(0xFF0F172A) : Colors.white,
                                       borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFF26262F)),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
                                     ),
                                     child: Center(
                                       child: Text(
@@ -964,7 +964,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w800,
-                                          color: billing.paymentMethod == 'UPI' ? Colors.white : Color(0xFFC2C8D3),
+                                          color: billing.paymentMethod == 'UPI' ? Colors.white : const Color(0xFF475569),
                                         ),
                                       ),
                                     ),
@@ -979,9 +979,9 @@ class _BillingScreenState extends State<BillingScreen> {
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(vertical: 8),
                                     decoration: BoxDecoration(
-                                      color: billing.paymentMethod == 'CARD' ? const Color(0xFF4F46E5) : const Color(0xFF141418),
+                                      color: billing.paymentMethod == 'CARD' ? const Color(0xFF0F172A) : Colors.white,
                                       borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFF26262F)),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
                                     ),
                                     child: Center(
                                       child: Text(
@@ -989,7 +989,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                         style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w800,
-                                          color: billing.paymentMethod == 'CARD' ? Colors.white : Color(0xFFC2C8D3),
+                                          color: billing.paymentMethod == 'CARD' ? Colors.white : const Color(0xFF475569),
                                         ),
                                       ),
                                     ),
@@ -1012,7 +1012,7 @@ class _BillingScreenState extends State<BillingScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Color(0xFF4F46E5),
+                            backgroundColor: const Color(0xFF0F172A),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -1037,9 +1037,9 @@ class _BillingScreenState extends State<BillingScreen> {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: const Color(0xFF0D0D10),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Color(0xFF26262F)),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1063,14 +1063,14 @@ class _BillingScreenState extends State<BillingScreen> {
                     children: [
                       Text(
                         product.nameEn,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFFF8FAFC)),
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF0F172A)),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                       if (product.nameSecondary.isNotEmpty)
                         Text(
                           product.nameSecondary,
-                          style: const TextStyle(fontSize: 10, color: Color(0xFF9CA3AF)),
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1081,7 +1081,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: product.stockQuantity <= product.minStockAlert ? Color(0xFFFEE2E2) : const Color(0xFFE0F2FE),
+                    color: product.stockQuantity <= product.minStockAlert ? const Color(0xFFFEE2E2) : const Color(0xFFE0F2FE),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -1089,7 +1089,7 @@ class _BillingScreenState extends State<BillingScreen> {
                     style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w800,
-                      color: product.stockQuantity <= product.minStockAlert ? Color(0xFFDC2626) : const Color(0xFF0284C7),
+                      color: product.stockQuantity <= product.minStockAlert ? const Color(0xFFDC2626) : const Color(0xFF0284C7),
                     ),
                   ),
                 ),
@@ -1108,7 +1108,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 ),
                 Container(
                   padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(color: Color(0xFF1A1A36), borderRadius: BorderRadius.circular(6)),
+                  decoration: BoxDecoration(color: const Color(0xFFEEF2FF), borderRadius: BorderRadius.circular(6)),
                   child: const Icon(Icons.add_rounded, size: 16, color: Color(0xFF4F46E5)),
                 ),
               ],
@@ -1125,8 +1125,8 @@ class _BillingScreenState extends State<BillingScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600)),
-          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFF8FAFC))),
+          Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
         ],
       ),
     );

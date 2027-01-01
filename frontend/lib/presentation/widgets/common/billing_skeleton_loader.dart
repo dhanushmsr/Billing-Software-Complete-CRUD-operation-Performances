@@ -48,7 +48,7 @@ class _CurrencyNotesWipeAnimationState extends State<CurrencyNotesWipeAnimation>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D0D10).withValues(alpha: 0.96),
+        color: Colors.white.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.slate200),
         boxShadow: [
@@ -79,7 +79,7 @@ class _CurrencyNotesWipeAnimationState extends State<CurrencyNotesWipeAnimation>
                         angle: -0.06,
                         child: _BanknoteCard(
                           symbol: widget.currencySymbol,
-                          primary: Color(0xFF0F766E),
+                          primary: const Color(0xFF0F766E),
                           accent: const Color(0xFFCCFBF1),
                         ),
                       ),
@@ -88,14 +88,14 @@ class _CurrencyNotesWipeAnimationState extends State<CurrencyNotesWipeAnimation>
                     _buildWipingNote(
                       t: t,
                       phase: 0.0,
-                      primary: Color(0xFF4F46E5),
+                      primary: const Color(0xFF4F46E5),
                       accent: const Color(0xFFE0E7FF),
                     ),
                     // Top note wiping across in staggered rhythm
                     _buildWipingNote(
                       t: t,
                       phase: 0.5,
-                      primary: Color(0xFF059669),
+                      primary: const Color(0xFF059669),
                       accent: const Color(0xFFD1FAE5),
                     ),
                   ],
@@ -212,7 +212,7 @@ class _BanknoteCard extends StatelessWidget {
             child: Text(
               symbol,
               style: const TextStyle(
-                color: Color(0xFF0D0D10),
+                color: Colors.white,
                 fontWeight: FontWeight.w900,
                 fontSize: 14,
               ),
@@ -355,7 +355,7 @@ class _BillingSkeletonLoaderState extends State<BillingSkeletonLoader>
             itemBuilder: (_, __) => Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Color(0xFF0D0D10),
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.slate200),
               ),
@@ -408,7 +408,7 @@ class _BillingSkeletonLoaderState extends State<BillingSkeletonLoader>
       itemBuilder: (_, __) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: Color(0xFF0D0D10),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppColors.slate200),
         ),

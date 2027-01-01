@@ -103,7 +103,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                             margin: const EdgeInsets.only(bottom: 16),
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Color(0xFF2D0D16),
+                              color: const Color(0xFFFEF2F2),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: const Color(0xFFFCA5A5)),
                             ),
@@ -206,7 +206,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Color(0xFF4F46E5),
+                    backgroundColor: const Color(0xFF4F46E5),
                     foregroundColor: Colors.white,
                   ),
                   onPressed: isManagerLimitReached
@@ -258,10 +258,10 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
 
     if (!isOwner) {
       return Scaffold(
-        backgroundColor: const Color(0xFF000000),
+        backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
           title: const Text('Staff & Permissions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-          backgroundColor: Color(0xFF0D0D10),
+          backgroundColor: Colors.white,
           elevation: 0,
         ),
         body: Center(
@@ -269,9 +269,9 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
             padding: const EdgeInsets.all(24),
             constraints: const BoxConstraints(maxWidth: 450),
             decoration: BoxDecoration(
-              color: Color(0xFF0D0D10),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF26262F)),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: const Column(
               mainAxisSize: MainAxisSize.min,
@@ -283,7 +283,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                 Text(
                   'Only Business Owners have authority to manage team members and edit employee permissions. Please contact your administrator.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
                 ),
               ],
             ),
@@ -297,14 +297,14 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
     final currentManagers = _users.where((u) => u['role'] == 'MANAGER' && u['is_active'] == true).length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Staff & Manager Management', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-        backgroundColor: Color(0xFF0D0D10),
+        backgroundColor: Colors.white,
         elevation: 0,
         leading: Navigator.canPop(context)
             ? IconButton(
-                icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFF8FAFC)),
+                icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
                 tooltip: 'Back',
                 onPressed: () => Navigator.maybePop(context),
               )
@@ -340,7 +340,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: Color(0xFF26262F)),
+                        side: const BorderSide(color: Color(0xFFE2E8F0)),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(20),
@@ -349,7 +349,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: Color(0xFF4F46E5).withAlpha(20),
+                                color: const Color(0xFF4F46E5).withAlpha(20),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Icon(Icons.workspace_premium_rounded, color: Color(0xFF4F46E5), size: 32),
@@ -361,7 +361,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                                 children: [
                                   Text(
                                     '$planName Tier',
-                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFFF8FAFC)),
+                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF0F172A)),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
@@ -377,7 +377,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                             ),
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Color(0xFF4F46E5),
+                                backgroundColor: const Color(0xFF4F46E5),
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
@@ -411,7 +411,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                           margin: const EdgeInsets.only(bottom: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
-                            side: const BorderSide(color: Color(0xFF26262F)),
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -420,10 +420,10 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                               children: [
                                 CircleAvatar(
                                   backgroundColor: isOwner
-                                      ? Color(0xFF291C05)
+                                      ? const Color(0xFFFEF3C7)
                                       : isManager
-                                          ? const Color(0xFF1A1A36)
-                                          : Color(0xFF07251C),
+                                          ? const Color(0xFFEEF2FF)
+                                          : const Color(0xFFECFDF5),
                                   child: Icon(
                                     isOwner
                                         ? Icons.stars_rounded
@@ -433,7 +433,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                                     color: isOwner
                                         ? const Color(0xFFD97706)
                                         : isManager
-                                            ? Color(0xFF4F46E5)
+                                            ? const Color(0xFF4F46E5)
                                             : const Color(0xFF059669),
                                   ),
                                 ),
@@ -453,10 +453,10 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                             decoration: BoxDecoration(
                                               color: isOwner
-                                                  ? Color(0xFF291C05)
+                                                  ? const Color(0xFFFEF3C7)
                                                   : isManager
-                                                      ? const Color(0xFF1A1A36)
-                                                      : Color(0xFF07251C),
+                                                      ? const Color(0xFFEEF2FF)
+                                                      : const Color(0xFFECFDF5),
                                               borderRadius: BorderRadius.circular(6),
                                             ),
                                             child: Text(
@@ -467,7 +467,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                                                 color: isOwner
                                                     ? const Color(0xFFD97706)
                                                     : isManager
-                                                        ? Color(0xFF4F46E5)
+                                                        ? const Color(0xFF4F46E5)
                                                         : const Color(0xFF059669),
                                               ),
                                             ),
@@ -621,7 +621,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
               actions: [
                 TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: Color(0xFF4F46E5), foregroundColor: Colors.white),
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), foregroundColor: Colors.white),
                   onPressed: () async {
                     try {
                       await context.read<SaasAuthService>().updateTenantUser(

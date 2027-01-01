@@ -154,13 +154,13 @@ class _BackupScreenState extends State<BackupScreen> {
     final business = appState.businessProfile;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Database Backup & Disaster Recovery', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        backgroundColor: Color(0xFF0D0D10),
+        backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFF8FAFC)),
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
           tooltip: 'Back to Settings',
           onPressed: () => Navigator.maybePop(context),
         ),
@@ -172,11 +172,11 @@ class _BackupScreenState extends State<BackupScreen> {
           children: [
             const Text(
               'Local Backup, Restore & Store Settings',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFFF8FAFC)),
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
             ),
             const Text(
               'Protect your business data with verified local exports. All backups are integrity-sealed.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w500),
+              style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
             ),
             const SizedBox(height: 24),
 
@@ -185,9 +185,9 @@ class _BackupScreenState extends State<BackupScreen> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: Color(0xFF26262F)),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
-              color: Color(0xFF0D0D10),
+              color: Colors.white,
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: Row(
@@ -197,7 +197,7 @@ class _BackupScreenState extends State<BackupScreen> {
                       children: [
                         Container(
                           padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(color: const Color(0xFF1A1A36), borderRadius: BorderRadius.circular(14)),
+                          decoration: BoxDecoration(color: const Color(0xFFEEF2FF), borderRadius: BorderRadius.circular(14)),
                           child: const Icon(Icons.storefront_rounded, color: Color(0xFF4F46E5), size: 28),
                         ),
                         const SizedBox(width: 16),
@@ -206,7 +206,7 @@ class _BackupScreenState extends State<BackupScreen> {
                           children: [
                             Text(business?.name ?? 'My Business', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
                             Text('GSTIN: ${business?.taxId.isEmpty ?? true ? "Not set" : business?.taxId}  |  Currency: ${business?.currencySymbol}',
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                           ],
                         ),
                       ],
@@ -244,9 +244,9 @@ class _BackupScreenState extends State<BackupScreen> {
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
-                          side: const BorderSide(color: Color(0xFF26262F)),
+                          side: const BorderSide(color: Color(0xFFE2E8F0)),
                         ),
-                        color: Color(0xFF0D0D10),
+                        color: Colors.white,
                         child: Padding(
                           padding: const EdgeInsets.all(24.0),
                           child: Column(
@@ -266,7 +266,7 @@ class _BackupScreenState extends State<BackupScreen> {
                               const SizedBox(height: 12),
                               const Text(
                                 'Exports complete catalog, customer history, invoices, and stock movements into a standalone JSON file with SHA256 integrity seal.',
-                                style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), height: 1.4),
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
                               ),
                               const SizedBox(height: 20),
                               ElevatedButton.icon(
@@ -277,7 +277,7 @@ class _BackupScreenState extends State<BackupScreen> {
                                 label: Text(_isExporting ? 'Exporting...' : 'Export Backup Now',
                                     style: const TextStyle(fontWeight: FontWeight.w800)),
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: Color(0xFF4F46E5),
+                                  backgroundColor: const Color(0xFF0F172A),
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -287,7 +287,7 @@ class _BackupScreenState extends State<BackupScreen> {
                                 const SizedBox(height: 16),
                                 Container(
                                   padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(color: Color(0xFF141418), borderRadius: BorderRadius.circular(12)),
+                                  decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(12)),
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
@@ -296,7 +296,7 @@ class _BackupScreenState extends State<BackupScreen> {
                                       if (_lastExportHash != null) ...[
                                         const SizedBox(height: 4),
                                         Text('SHA256: ${_lastExportHash!.substring(0, 16)}...',
-                                            style: const TextStyle(fontSize: 10, color: Color(0xFF9CA3AF))),
+                                            style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
                                       ],
                                     ],
                                   ),
@@ -316,9 +316,9 @@ class _BackupScreenState extends State<BackupScreen> {
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
-                          side: const BorderSide(color: Color(0xFF26262F)),
+                          side: const BorderSide(color: Color(0xFFE2E8F0)),
                         ),
-                        color: Color(0xFF0D0D10),
+                        color: Colors.white,
                         child: Padding(
                           padding: const EdgeInsets.all(24.0),
                           child: Column(
@@ -328,7 +328,7 @@ class _BackupScreenState extends State<BackupScreen> {
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(color: const Color(0xFF291C05), borderRadius: BorderRadius.circular(10)),
+                                    decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(10)),
                                     child: const Icon(Icons.settings_backup_restore_rounded, color: Color(0xFFD97706), size: 20),
                                   ),
                                   const SizedBox(width: 10),
@@ -338,7 +338,7 @@ class _BackupScreenState extends State<BackupScreen> {
                               const SizedBox(height: 12),
                               const Text(
                                 'Provide the path to a previous backup file. The system will verify file integrity before restoring.',
-                                style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), height: 1.4),
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
                               ),
                               const SizedBox(height: 16),
                               TextField(

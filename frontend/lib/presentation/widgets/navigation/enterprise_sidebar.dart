@@ -37,9 +37,9 @@ class EnterpriseSidebar extends StatelessWidget {
       curve: Curves.easeInOut,
       width: width,
       decoration: const BoxDecoration(
-        color: AppColors.darkSurface,
+        color: AppColors.slate900,
         border: Border(
-          right: BorderSide(color: AppColors.darkBorder, width: 1),
+          right: BorderSide(color: AppColors.slate800, width: 1),
         ),
       ),
       child: Column(
@@ -49,7 +49,7 @@ class EnterpriseSidebar extends StatelessWidget {
             height: 64,
             padding: EdgeInsets.symmetric(horizontal: isCollapsed ? 14 : 18),
             decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.darkBorder, width: 1)),
+              border: Border(bottom: BorderSide(color: AppColors.slate800, width: 1)),
             ),
             child: Row(
               children: [
@@ -83,7 +83,7 @@ class EnterpriseSidebar extends StatelessWidget {
                           Text(
                             subtitle!,
                             style: const TextStyle(
-                              color: AppColors.darkTextSecondary,
+                              color: AppColors.slate400,
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
                             ),
@@ -110,7 +110,7 @@ class EnterpriseSidebar extends StatelessWidget {
                       child: Text(
                         group.title.toUpperCase(),
                         style: const TextStyle(
-                          color: AppColors.darkTextSecondary,
+                          color: AppColors.slate500,
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.8,
@@ -120,7 +120,7 @@ class EnterpriseSidebar extends StatelessWidget {
                   ] else if (isCollapsed && group.title.isNotEmpty) ...[
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 6),
-                      child: Divider(color: AppColors.darkBorder, height: 1),
+                      child: Divider(color: AppColors.slate800, height: 1),
                     ),
                   ],
                   for (final item in group.items) _buildNavItem(context, item),
@@ -133,13 +133,13 @@ class EnterpriseSidebar extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: AppColors.darkBorder, width: 1)),
+              border: Border(top: BorderSide(color: AppColors.slate800, width: 1)),
             ),
             child: Row(
               children: [
                 CircleAvatar(
                   radius: 16,
-                  backgroundColor: AppColors.darkBorder,
+                  backgroundColor: AppColors.slate800,
                   child: Text(
                     (userName != null && userName!.isNotEmpty ? userName![0] : 'U').toUpperCase(),
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
@@ -160,7 +160,7 @@ class EnterpriseSidebar extends StatelessWidget {
                         ),
                         Text(
                           userRole ?? 'Account',
-                          style: const TextStyle(color: AppColors.darkTextSecondary, fontSize: 10, fontWeight: FontWeight.w600),
+                          style: const TextStyle(color: AppColors.slate400, fontSize: 10, fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -203,7 +203,7 @@ class EnterpriseSidebar extends StatelessWidget {
                 Icon(
                   isSelected ? (item.activeIcon ?? item.icon) : item.icon,
                   size: 18,
-                  color: isSelected ? Colors.white : AppColors.darkTextSecondary,
+                  color: isSelected ? Colors.white : AppColors.slate400,
                 ),
                 if (!isCollapsed) ...[
                   const SizedBox(width: 12),
@@ -213,7 +213,7 @@ class EnterpriseSidebar extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isSelected ? Colors.white : Color(0xFFD6DBE4),
+                        color: isSelected ? Colors.white : AppColors.slate300,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -223,7 +223,7 @@ class EnterpriseSidebar extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: item.badgeColor ?? AppColors.darkBorder,
+                        color: item.badgeColor ?? AppColors.slate800,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(

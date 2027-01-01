@@ -36,7 +36,7 @@ class _GlobalSearchDialogState extends State<GlobalSearchDialog> {
             .toList();
 
     return Dialog(
-      backgroundColor: const Color(0xFF0D0D10),
+      backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
