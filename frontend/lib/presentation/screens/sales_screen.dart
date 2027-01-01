@@ -55,10 +55,10 @@ class _SalesScreenState extends State<SalesScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: invoice.status == 'COMPLETED'
-                      ? const Color(0xFFDCFCE7)
+                      ? Color(0xFFDCFCE7)
                       : invoice.status == 'RETURNED'
-                          ? const Color(0xFFFEF3C7)
-                          : const Color(0xFFFEE2E2),
+                          ? const Color(0xFF291C05)
+                          : Color(0xFFFEE2E2),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
@@ -69,7 +69,7 @@ class _SalesScreenState extends State<SalesScreen> {
                     color: invoice.status == 'COMPLETED'
                         ? const Color(0xFF16A34A)
                         : invoice.status == 'RETURNED'
-                            ? const Color(0xFFD97706)
+                            ? Color(0xFFD97706)
                             : const Color(0xFFDC2626),
                   ),
                 ),
@@ -85,7 +85,7 @@ class _SalesScreenState extends State<SalesScreen> {
                 children: [
                   Text(
                     'Date: ${DateFormat('dd-MM-yyyy hh:mm a').format(invoice.invoiceDate)}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF), fontWeight: FontWeight.w600),
                   ),
                   Text(
                     'Customer: ${invoice.customerName} (${invoice.customerPhone.isEmpty ? "No phone" : invoice.customerPhone})',
@@ -167,7 +167,7 @@ class _SalesScreenState extends State<SalesScreen> {
               icon: const Icon(Icons.print_rounded, size: 16),
               label: const Text('Reprint', style: TextStyle(fontWeight: FontWeight.w800)),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0F172A),
+                backgroundColor: Color(0xFF4F46E5),
                 foregroundColor: Colors.white,
               ),
             ),
@@ -200,7 +200,7 @@ class _SalesScreenState extends State<SalesScreen> {
                   children: [
                     const Text(
                       'Select items and quantities to return. Returned items will be safely restocked into inventory.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                     ),
                     const SizedBox(height: 12),
                     ...invoice.items.map((it) {
@@ -287,7 +287,7 @@ class _SalesScreenState extends State<SalesScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF))),
           Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
         ],
       ),
@@ -302,7 +302,7 @@ class _SalesScreenState extends State<SalesScreen> {
     final stats = sales.dailyStats;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFF000000),
       body: Padding(
         padding: const EdgeInsets.all(24.0),
         child: Column(
@@ -315,7 +315,7 @@ class _SalesScreenState extends State<SalesScreen> {
                   child: _buildKpiCard(
                     title: 'Gross Revenue',
                     value: stats != null ? Money(stats.totalRevenueCents).format(symbol: sym) : '$sym 0.00',
-                    color: const Color(0xFF0F172A),
+                    color: Color(0xFFF8FAFC),
                     icon: Icons.currency_rupee_rounded,
                   ),
                 ),
@@ -324,7 +324,7 @@ class _SalesScreenState extends State<SalesScreen> {
                   child: _buildKpiCard(
                     title: 'GST Collected',
                     value: stats != null ? Money(stats.totalTaxCents).format(symbol: sym) : '$sym 0.00',
-                    color: const Color(0xFFD97706),
+                    color: Color(0xFFD97706),
                     icon: Icons.receipt_long_rounded,
                   ),
                 ),
@@ -333,7 +333,7 @@ class _SalesScreenState extends State<SalesScreen> {
                   child: _buildKpiCard(
                     title: 'Net Income',
                     value: stats != null ? Money(stats.netIncomeCents).format(symbol: sym) : '$sym 0.00',
-                    color: const Color(0xFF16A34A),
+                    color: Color(0xFF16A34A),
                     icon: Icons.trending_up_rounded,
                   ),
                 ),
@@ -342,7 +342,7 @@ class _SalesScreenState extends State<SalesScreen> {
                   child: _buildKpiCard(
                     title: 'Total Invoices',
                     value: stats != null ? '${stats.invoiceCount}' : '0',
-                    color: const Color(0xFF4F46E5),
+                    color: Color(0xFF4F46E5),
                     icon: Icons.point_of_sale_rounded,
                   ),
                 ),
@@ -360,12 +360,12 @@ class _SalesScreenState extends State<SalesScreen> {
                       hintText: 'Search by Bill #, Customer Name or Phone Number...',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: Color(0xFF141418),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        borderSide: const BorderSide(color: Color(0xFF26262F)),
                       ),
                     ),
                     onChanged: (q) => sales.loadSales(query: q),
@@ -388,7 +388,7 @@ class _SalesScreenState extends State<SalesScreen> {
                   label: Text(DateFormat('dd-MM-yyyy').format(sales.selectedDate),
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
+                    backgroundColor: Color(0xFF0D0D10),
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
@@ -403,9 +403,9 @@ class _SalesScreenState extends State<SalesScreen> {
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  side: const BorderSide(color: Color(0xFF26262F)),
                 ),
-                color: Colors.white,
+                color: Color(0xFF0D0D10),
                 clipBehavior: Clip.antiAlias,
                 child: sales.isLoading
                     ? const BillingSkeletonLoader(
@@ -415,11 +415,11 @@ class _SalesScreenState extends State<SalesScreen> {
                     : sales.invoices.isEmpty
                         ? const Center(
                             child: Text('No sales records found for this period.',
-                                style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                                style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF9CA3AF))),
                           )
                         : ListView.separated(
                             itemCount: sales.invoices.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFF141418)),
                             itemBuilder: (context, index) {
                               final inv = sales.invoices[index];
                               return ListTile(
@@ -428,7 +428,7 @@ class _SalesScreenState extends State<SalesScreen> {
                                 leading: Container(
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFEEF2FF),
+                                    color: const Color(0xFF1A1A36),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: const Icon(Icons.receipt_rounded, color: Color(0xFF4F46E5), size: 20),
@@ -456,7 +456,7 @@ class _SalesScreenState extends State<SalesScreen> {
                                   children: [
                                     Text(
                                       Money(inv.totalCents).format(symbol: sym),
-                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFF0F172A)),
+                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFFF8FAFC)),
                                     ),
                                     const SizedBox(width: 16),
                                     const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
@@ -482,9 +482,9 @@ class _SalesScreenState extends State<SalesScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFF0D0D10),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: Color(0xFF26262F)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -492,7 +492,7 @@ class _SalesScreenState extends State<SalesScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5)),
+              Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF9CA3AF), letterSpacing: 0.5)),
               Icon(icon, size: 20, color: color),
             ],
           ),

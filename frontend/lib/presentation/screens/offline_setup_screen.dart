@@ -123,14 +123,14 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFF000000),
       appBar: AppBar(
         title: const Text(
           'Offline Business Profile Setup',
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFF8FAFC)),
           tooltip: 'Back',
           onPressed: () {
             if (Navigator.of(context).canPop()) {
@@ -145,9 +145,9 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
             }
           },
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFF0D0D10),
         elevation: 0,
-        foregroundColor: const Color(0xFF0F172A),
+        foregroundColor: Color(0xFFF8FAFC),
         centerTitle: false,
       ),
       body: Center(
@@ -159,9 +159,9 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                side: const BorderSide(color: Color(0xFF26262F)),
               ),
-              color: Colors.white,
+              color: Color(0xFF0D0D10),
               child: Padding(
                 padding: const EdgeInsets.all(32.0),
                 child: Form(
@@ -174,7 +174,7 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0F172A),
+                              color: const Color(0xFF1F2437),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(Icons.store_rounded, color: Colors.white, size: 24),
@@ -188,19 +188,19 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0F172A),
+                                  color: Color(0xFFF8FAFC),
                                 ),
                               ),
                               Text(
                                 'These details will appear on thermal & A4 invoices.',
-                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                               ),
                             ],
                           ),
                         ],
                       ),
                       const SizedBox(height: 28),
-                      const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      const Divider(height: 1, color: Color(0xFF141418)),
                       const SizedBox(height: 24),
 
                       // Store Name
@@ -307,7 +307,7 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
                         child: ElevatedButton(
                           onPressed: _isSaving ? null : _handleSave,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0F172A),
+                            backgroundColor: Color(0xFF4F46E5),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 18),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -353,7 +353,7 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
           style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF334155),
+            color: Color(0xFFD6DBE4),
           ),
         ),
         const SizedBox(height: 6),
@@ -362,21 +362,21 @@ class _OfflineSetupScreenState extends State<OfflineSetupScreen> {
           maxLines: maxLines,
           obscureText: isPassword,
           validator: validator,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFF8FAFC)),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8), fontWeight: FontWeight.normal),
-            prefixIcon: Icon(icon, size: 18, color: const Color(0xFF64748B)),
+            prefixIcon: Icon(icon, size: 18, color: Color(0xFF9CA3AF)),
             filled: true,
-            fillColor: const Color(0xFFF8FAFC),
+            fillColor: const Color(0xFF000000),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+              borderSide: const BorderSide(color: Color(0xFF343440)),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              borderSide: const BorderSide(color: Color(0xFF26262F)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),

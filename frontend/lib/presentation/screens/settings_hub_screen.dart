@@ -21,7 +21,7 @@ class SettingsHubScreen extends StatelessWidget {
     final business = context.watch<AppStateProvider>().businessProfile;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFF000000),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         children: [
@@ -30,7 +30,7 @@ class SettingsHubScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A),
+                  color: Color(0xFF1F2437),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(Icons.settings_suggest_rounded, color: Colors.white, size: 24),
@@ -41,7 +41,7 @@ class SettingsHubScreen extends StatelessWidget {
                 children: [
                   const Text(
                     'Settings & Customization',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFFF8FAFC)),
                   ),
                   Text(
                     'Configure business details, industry modules, invoice layouts, and data backups',
@@ -58,7 +58,7 @@ class SettingsHubScreen extends StatelessWidget {
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
+              side: const BorderSide(color: Color(0xFF26262F)),
             ),
             child: Padding(
               padding: const EdgeInsets.all(20),
@@ -66,7 +66,7 @@ class SettingsHubScreen extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 28,
-                    backgroundColor: const Color(0xFFEEF2FF),
+                    backgroundColor: Color(0xFF1A1A36),
                     child: Text(
                       (business?.name.isNotEmpty == true ? business!.name[0] : 'B').toUpperCase(),
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 22, color: Color(0xFF4338CA)),
@@ -111,7 +111,7 @@ class SettingsHubScreen extends StatelessWidget {
           _buildActionTile(
             context,
             icon: Icons.tune_rounded,
-            iconColor: const Color(0xFF0284C7),
+            iconColor: Color(0xFF0284C7),
             iconBg: const Color(0xFFE0F2FE),
             title: 'Business Customization Center',
             subtitle: 'Configure company legal profile, multi-branch stores, inventory tracking rules, and billing/POS policies',
@@ -127,8 +127,8 @@ class SettingsHubScreen extends StatelessWidget {
             _buildActionTile(
               context,
               icon: Icons.people_alt_rounded,
-              iconColor: const Color(0xFF4F46E5),
-              iconBg: const Color(0xFFEEF2FF),
+              iconColor: Color(0xFF4F46E5),
+              iconBg: const Color(0xFF1A1A36),
               title: 'Staff & Team Permissions',
               subtitle: 'Manage Store Managers, Billing Cashiers, seat quota, and branch permissions',
               onTap: () {
@@ -142,7 +142,7 @@ class SettingsHubScreen extends StatelessWidget {
             _buildActionTile(
               context,
               icon: Icons.devices_rounded,
-              iconColor: const Color(0xFF0D9488),
+              iconColor: Color(0xFF0D9488),
               iconBg: const Color(0xFFCCFBF1),
               title: 'Device Terminals & Security',
               subtitle: 'View authorized POS terminals, inspect device hardware fingerprints, and revoke compromised devices',
@@ -153,8 +153,8 @@ class SettingsHubScreen extends StatelessWidget {
           _buildActionTile(
             context,
             icon: Icons.receipt_long_rounded,
-            iconColor: const Color(0xFF2563EB),
-            iconBg: const Color(0xFFEFF6FF),
+            iconColor: Color(0xFF2563EB),
+            iconBg: const Color(0xFF082436),
             title: 'Invoice & Receipt Designer',
             subtitle: 'Customize 58mm/80mm thermal receipts, A4/A5 documents, UPI QR code, tax breakdown, and columns',
             onTap: () {
@@ -168,7 +168,7 @@ class SettingsHubScreen extends StatelessWidget {
           _buildActionTile(
             context,
             icon: Icons.category_rounded,
-            iconColor: const Color(0xFF7C3AED),
+            iconColor: Color(0xFF7C3AED),
             iconBg: const Color(0xFFF5F3FF),
             title: 'Industry Modules & Templates',
             subtitle: 'Activate Pharmacy (batches, expiry), Supermarket (barcodes, weights), Fashion, Restaurant (tables, KOT), Electronics (IMEI/SN), Wholesale',
@@ -183,8 +183,8 @@ class SettingsHubScreen extends StatelessWidget {
           _buildActionTile(
             context,
             icon: Icons.security_rounded,
-            iconColor: const Color(0xFF059669),
-            iconBg: const Color(0xFFECFDF5),
+            iconColor: Color(0xFF059669),
+            iconBg: const Color(0xFF07251C),
             title: 'Database Backup & Disaster Recovery',
             subtitle: 'Generate SHA256-verified local JSON snapshots, export to external drive, and restore safely',
             onTap: () {
@@ -198,7 +198,7 @@ class SettingsHubScreen extends StatelessWidget {
           _buildActionTile(
             context,
             icon: Icons.cloud_upload_rounded,
-            iconColor: const Color(0xFFEA580C),
+            iconColor: Color(0xFFEA580C),
             iconBg: const Color(0xFFFFF7ED),
             title: 'Cloud SaaS Migration Assistant',
             subtitle: 'Seamlessly upgrade from offline standalone to cloud multi-tenant SaaS workspace',
@@ -211,7 +211,7 @@ class SettingsHubScreen extends StatelessWidget {
             _buildActionTile(
               context,
               icon: Icons.password_rounded,
-              iconColor: const Color(0xFF0284C7),
+              iconColor: Color(0xFF0284C7),
               iconBg: const Color(0xFFE0F2FE),
               title: 'Update Account Password',
               subtitle: 'Change your current or temporary password to a new personal password',
@@ -222,8 +222,8 @@ class SettingsHubScreen extends StatelessWidget {
           _buildActionTile(
             context,
             icon: Icons.logout_rounded,
-            iconColor: const Color(0xFFEF4444),
-            iconBg: const Color(0xFFFEF2F2),
+            iconColor: Color(0xFFEF4444),
+            iconBg: const Color(0xFF2D0D16),
             title: 'Sign Out & Clear Storage',
             subtitle: 'Revoke server access token, wipe cached credentials, and reset local workspace session',
             onTap: () {
@@ -263,7 +263,7 @@ class SettingsHubScreen extends StatelessWidget {
               children: [
                 const Text(
                   'Enter your current (or temporary) password and choose a new password (min 10 characters with mixed case, digits, or symbols).',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -372,14 +372,14 @@ class SettingsHubScreen extends StatelessWidget {
             SizedBox(height: 8),
             Text(
               'This will terminate your server-side session, revoke your active access token, and completely wipe cached authentication tokens and local user storage.',
-              style: TextStyle(fontSize: 13, color: Colors.black87, height: 1.4),
+              style: TextStyle(fontSize: 13, color: Color(0xFFE8ECF2), height: 1.4),
             ),
           ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+            style: FilledButton.styleFrom(backgroundColor: Color(0xFFEF4444)),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Logout & Wipe Storage'),
           ),
@@ -416,7 +416,7 @@ class SettingsHubScreen extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: const BorderSide(color: Color(0xFF26262F)),
       ),
       child: InkWell(
         onTap: onTap,
@@ -440,7 +440,7 @@ class SettingsHubScreen extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Color(0xFF0F172A)),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Color(0xFFF8FAFC)),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -482,7 +482,7 @@ class SettingsHubScreen extends StatelessWidget {
             SizedBox(height: 12),
             Text(
               'Your existing offline SQLite products, categories, and sales history can be exported with cryptographic SHA256 integrity and uploaded directly to your cloud tenant.',
-              style: TextStyle(fontSize: 13, color: Colors.black87, height: 1.4),
+              style: TextStyle(fontSize: 13, color: Color(0xFFE8ECF2), height: 1.4),
             ),
           ],
         ),
@@ -557,10 +557,10 @@ class SettingsHubScreen extends StatelessWidget {
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                           leading: CircleAvatar(
-                            backgroundColor: isActive ? const Color(0xFFCCFBF1) : Colors.grey.shade200,
+                            backgroundColor: isActive ? const Color(0xFF07251C) : const Color(0xFF17171D),
                             child: Icon(
                               Icons.computer_rounded,
-                              color: isActive ? const Color(0xFF0D9488) : Colors.grey,
+                              color: isActive ? Color(0xFF0D9488) : Colors.grey,
                             ),
                           ),
                           title: Row(
@@ -570,7 +570,7 @@ class SettingsHubScreen extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                 decoration: BoxDecoration(
-                                  color: isActive ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                                  color: isActive ? Color(0xFF07251C) : const Color(0xFF2D0D16),
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(

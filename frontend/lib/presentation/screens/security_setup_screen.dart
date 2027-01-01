@@ -87,7 +87,7 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
     final needsPassword = user?.mustChangePassword ?? false;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFF000000),
       appBar: AppBar(
         title: const Text('Secure your account'),
         actions: [

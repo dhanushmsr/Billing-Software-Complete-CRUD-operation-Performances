@@ -29,10 +29,10 @@ class _IndustrySettingsScreenState extends State<IndustrySettingsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Industry Modules & Templates', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        backgroundColor: Colors.white,
+        backgroundColor: Color(0xFF0D0D10),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFF8FAFC)),
           tooltip: 'Back to Settings',
           onPressed: () => Navigator.maybePop(context),
         ),
@@ -47,7 +47,7 @@ class _IndustrySettingsScreenState extends State<IndustrySettingsScreen> {
           const SizedBox(height: 8),
           Text(
             'Enabling an industry activates specialized metadata fields (batches, sizes, tables, IMEI, wholesale pricing) on products and invoices without altering core ledger stability.',
-            style: TextStyle(color: Colors.grey.shade600),
+            style: TextStyle(color: const Color(0xFF9CA3AF)),
           ),
           const SizedBox(height: 24),
           _buildIndustryCard(
@@ -140,7 +140,7 @@ class _IndustrySettingsScreenState extends State<IndustrySettingsScreen> {
             color: isSelected ? theme.colorScheme.primary : Colors.grey.shade300,
             width: isSelected ? 2 : 1,
           ),
-          color: isSelected ? theme.colorScheme.primary.withAlpha(20) : Colors.white,
+          color: isSelected ? theme.colorScheme.primary.withAlpha(32) : const Color(0xFF0D0D10),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,12 +148,12 @@ class _IndustrySettingsScreenState extends State<IndustrySettingsScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: isSelected ? theme.colorScheme.primary : Colors.grey.shade100,
+                color: isSelected ? theme.colorScheme.primary : const Color(0xFF17171D),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 icon,
-                color: isSelected ? Colors.white : Colors.grey.shade800,
+                color: isSelected ? Colors.white : const Color(0xFFD6DBE4),
                 size: 28,
               ),
             ),
@@ -184,7 +184,7 @@ class _IndustrySettingsScreenState extends State<IndustrySettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(description, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+                  Text(description, style: TextStyle(color: const Color(0xFFC2C8D3), fontSize: 13)),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 6,
@@ -192,7 +192,7 @@ class _IndustrySettingsScreenState extends State<IndustrySettingsScreen> {
                     children: features.map((feat) {
                       return Chip(
                         label: Text(feat, style: const TextStyle(fontSize: 11)),
-                        backgroundColor: isSelected ? theme.colorScheme.primary.withAlpha(30) : Colors.grey.shade100,
+                        backgroundColor: isSelected ? theme.colorScheme.primary.withAlpha(30) : const Color(0xFF17171D),
                         padding: EdgeInsets.zero,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         visualDensity: VisualDensity.compact,

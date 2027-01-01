@@ -112,7 +112,7 @@ class UniversalBillingApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.light,
+      themeMode: ThemeMode.dark,
       home: const RootGatekeeper(),
     );
   }
@@ -127,7 +127,7 @@ class RootGatekeeper extends StatelessWidget {
 
     if (appState.isLoading) {
       return const Scaffold(
-        backgroundColor: Color(0xFFF8FAFC),
+        backgroundColor: Color(0xFF000000),
         body: SafeArea(
           child: BillingSkeletonLoader(
             mode: SkeletonLayoutMode.fullPage,
@@ -145,7 +145,7 @@ class RootGatekeeper extends StatelessWidget {
       final authProvider = context.watch<SaasAuthProvider>();
       if (authProvider.isLoading) {
         return const Scaffold(
-          backgroundColor: Color(0xFFF8FAFC),
+          backgroundColor: Color(0xFF000000),
           body: SafeArea(
             child: BillingSkeletonLoader(
               mode: SkeletonLayoutMode.fullPage,
@@ -172,7 +172,7 @@ class RootGatekeeper extends StatelessWidget {
         builder: (context, snapshot) {
           if (!snapshot.hasData) {
             return const Scaffold(
-              backgroundColor: Color(0xFFF8FAFC),
+              backgroundColor: Color(0xFF000000),
               body: SafeArea(
                 child: BillingSkeletonLoader(
                   mode: SkeletonLayoutMode.fullPage,

@@ -256,7 +256,7 @@ class _CustomizationCenterScreenState extends State<CustomizationCenterScreen> w
       backgroundColor: AppColors.slate50,
       appBar: AppBar(
         title: const Text('Business Customization Center', style: AppTypography.h2),
-        backgroundColor: Colors.white,
+        backgroundColor: Color(0xFF0D0D10),
         elevation: 0,
         actions: [
           Padding(
